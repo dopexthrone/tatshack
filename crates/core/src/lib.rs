@@ -13,6 +13,7 @@ pub mod consultation_execution;
 pub mod data_confirmation;
 pub mod design_agreement;
 pub mod session_arrival_logic;
+pub mod session_execution;
 
 pub use artist_search_criteria::ArtistSearchCriteria;
 pub use problem_space::ProblemSpace;
@@ -29,3 +30,4 @@ pub use consultation_execution::{ConsultationExecution, ConsultationExecutionErr
 pub use data_confirmation::{DataConfirmation, DataConfirmationError};
 pub use design_agreement::{DesignAgreement, DesignAgreementError};
 pub use session_arrival_logic::{SessionArrivalLogic, SessionArrivalLogicError, ArrivalStatus};
+pub use session_execution::{SessionExecution, SessionExecutionError, InkSaturation, LineQuality, CustomerTolerance};
