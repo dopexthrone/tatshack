@@ -14,6 +14,7 @@ pub mod data_confirmation;
 pub mod design_agreement;
 pub mod session_arrival_logic;
 pub mod session_execution;
+pub mod aftercare_brief;
 
 pub use artist_search_criteria::ArtistSearchCriteria;
 pub use problem_space::ProblemSpace;
@@ -31,3 +32,4 @@ pub use data_confirmation::{DataConfirmation, DataConfirmationError};
 pub use design_agreement::{DesignAgreement, DesignAgreementError};
 pub use session_arrival_logic::{SessionArrivalLogic, SessionArrivalLogicError, ArrivalStatus};
 pub use session_execution::{SessionExecution, SessionExecutionError, InkSaturation, LineQuality, CustomerTolerance};
+pub use aftercare_brief::{AftercareBrief, AftercareBriefError, DeliveryMethod};
