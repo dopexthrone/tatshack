@@ -5,3 +5,17 @@ dist/
 build/
 .DS_Store
 *.log
+
+# Rust
+target/
+Cargo.lock
+*.rlib
+*.rmeta
+.rustc_info.json
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
