@@ -21,7 +21,7 @@ pub use constraint_graph::{ConstraintGraph, ConstraintCategory, Constraint, Conf
 pub use design_space::{DesignSpace, Design, DesignSpaceError};
 pub use approved_design::{ApprovedDesign, ApprovedDesignError};
 pub use execution_plan::{ExecutionPlan, ExecutionPlanError, NeedleSpec as ExecutionNeedleSpec, VoltageConfig, InkSpec, SessionInfo, ExecutionTiming, SkillLevel};
-pub use session_result::{SessionResult, SessionResultError, Deviation, Complication, ComplicationType, Severity as SessionSeverity, Impact, SessionPhoto, PhotoStage, NeedleSpec as ResultNeedleSpec};
+pub use session_result::{SessionResult, SessionResultError, Deviation, Complication, ComplicationType, Severity as SessionResultSeverity};
 pub use booking_agreement::{BookingAgreement, BookingAgreementError, BookingTerms, ConsultationFormat};
 pub use pre_consultation_data::{PreConsultationData, PreConsultationDataError};
 pub use deposit_lifecycle::{DepositLifecycle, DepositLifecycleError, TransitionError, DepositStateTransition, DepositId, BookingId};

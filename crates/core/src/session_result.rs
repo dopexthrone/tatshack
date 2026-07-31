@@ -1,574 +1,699 @@
-/// SessionResult represents an immutable record of what actually happened during a session.
+/// SessionResult: Immutable audit trail comparing ExecutionPlan vs SessionExecution.
 ///
-/// It answers: **What actually happened during the session?**
+/// It answers: **What was the final result? How did it compare to plan? Any complications?**
 ///
-/// SessionResult is immutable once created. It records:
-/// - How long the session actually took
-/// - What needles were actually used
-/// - Any deviations from the ExecutionPlan (and why)
-/// - Any complications that occurred
-/// - Quality assessments (line quality, ink saturation, design match)
-/// - Photos at defined stages (progress, final_wet, final_clean)
-/// - Artist observations and predictions
+/// SessionResult is an immutable record that compares what was planned (ExecutionPlan) against
+/// what actually happened (SessionExecution). It records deviations from the plan, any medical
+/// or technical complications, quality assessments, and healing predictions. This entity serves
+/// as the authoritative post-execution record for quality control and follow-up decisions.
 ///
-/// Once created, SessionResult is the permanent record. History is fact.
-#[derive(Debug, Clone)]
-pub struct SessionResult {
-    /// Unique identifier for this SessionResult.
-    id: String,
+/// Completeness Rules:
+/// - All IDs must be non-empty
+/// - session_date must be valid ISO 8601, in the past
+/// - quality_assessment must be valid (1-5 or poor/fair/good/excellent)
+/// - customer_satisfaction must be valid (very_unsatisfied, unsatisfied, neutral, satisfied, very_satisfied)
+/// - If touch_up_needed is true, touch_up_reason must be non-empty
+/// - At least zero deviations or complications allowed (perfect sessions exist)
+/// - photos_of_final >= 0
+/// - Immutable after creation
+use std::fmt;
 
-    /// Which session execution produced this result? (for traceability)
-    session_execution_id: String,
-
-    /// Which booking is this session part of?
-    booking_id: String,
-
-    /// When did the session occur? (ISO 8601 timestamp)
-    session_date: String,
-
-    /// How long did the session actually take (in minutes)?
-    actual_duration_min: u32,
-
-    /// Which needle specs were actually used?
-    needle_specs_used: Vec<NeedleSpec>,
-
-    /// How did execution differ from the plan?
-    deviations_from_plan: Vec<Deviation>,
-
-    /// What complications occurred during the session?
-    complications: Vec<Complication>,
-
-    /// Visual assessment of ink saturation (deep, medium, light)
-    ink_saturation_visual: String,
-
-    /// Assessment of line quality (excellent, good, acceptable, poor)
-    line_quality: String,
-
-    /// Does the result match the approved design?
-    design_match: bool,
-
-    /// Photos taken at defined stages
-    photos: Vec<SessionPhoto>,
-
-    /// Artist's free-form observations
-    artist_notes: String,
-
-    /// Artist's prediction of healing
-    predictive_healing: String,
-
-    /// Will a touch-up be needed?
-    touch_up_needed: bool,
-
-    /// Next steps for customer
-    next_steps: String,
-}
-
-/// Needle specification as actually used.
-#[derive(Debug, Clone)]
-pub struct NeedleSpec {
-    /// Which session was this used in?
-    pub session_number: u32,
-
-    /// Purpose: "outline", "fill", "shade", etc.
-    pub purpose: String,
-
-    /// Actual needle sizes used
-    pub sizes: Vec<String>,
-}
-
-/// Record of how execution deviated from the plan.
-#[derive(Debug, Clone)]
-pub struct Deviation {
-    /// What was different? (e.g., "Used 7RL instead of 5RL for outline")
-    pub what: String,
-
-    /// Why did this happen? (e.g., "Customer flinched at 5RL, switched for comfort")
-    pub why: String,
-
-    /// What was the impact? (e.g., "Slight widening of lines, still acceptable")
-    pub impact: String,
-}
-
-/// Record of a complication that occurred.
-#[derive(Debug, Clone)]
-pub struct Complication {
-    /// Type of complication
-    pub complication_type: ComplicationType,
-
-    /// How severe was it?
-    pub severity: Severity,
-
-    /// Detailed description
-    pub description: String,
-
-    /// How was it managed?
-    pub managed_how: String,
-
-    /// Did it affect the outcome?
-    pub impact_on_outcome: Impact,
-}
-
-/// Type of complication that can occur.
+/// Describes the type of complication that occurred.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ComplicationType {
-    Swelling,
+    /// Excessive bleeding during or after application
     Bleeding,
-    AllergicReaction,
-    Pain,
-    InfectionRisk,
-    PressureAndFriction,
-    SkinReaction,
+    /// Signs of infection or delayed healing issues
+    Infection,
+    /// Allergic reaction to ink or aftercare product
+    Allergic,
+    /// Customer pain tolerance exceeded expectations
+    PainTolerance,
+    /// Ink dispersed beyond intended boundaries
+    InkBlowout,
+    /// Skin rejection or expulsion of ink particles
+    SkinRejection,
+    /// Other complication not categorized above
     Other,
 }
 
-impl std::fmt::Display for ComplicationType {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl fmt::Display for ComplicationType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Swelling => write!(f, "Swelling"),
-            Self::Bleeding => write!(f, "Bleeding"),
-            Self::AllergicReaction => write!(f, "Allergic Reaction"),
-            Self::Pain => write!(f, "Pain"),
-            Self::InfectionRisk => write!(f, "Infection Risk"),
-            Self::PressureAndFriction => write!(f, "Pressure and Friction"),
-            Self::SkinReaction => write!(f, "Skin Reaction"),
-            Self::Other => write!(f, "Other"),
+            ComplicationType::Bleeding => write!(f, "Bleeding"),
+            ComplicationType::Infection => write!(f, "Infection"),
+            ComplicationType::Allergic => write!(f, "Allergic"),
+            ComplicationType::PainTolerance => write!(f, "PainTolerance"),
+            ComplicationType::InkBlowout => write!(f, "InkBlowout"),
+            ComplicationType::SkinRejection => write!(f, "SkinRejection"),
+            ComplicationType::Other => write!(f, "Other"),
         }
     }
 }
 
-/// Severity level of a complication.
+impl ComplicationType {
+    /// Parse complication type from string.
+    pub fn parse(s: &str) -> Result<Self, String> {
+        match s.trim().to_lowercase().as_str() {
+            "bleeding" => Ok(ComplicationType::Bleeding),
+            "infection" => Ok(ComplicationType::Infection),
+            "allergic" => Ok(ComplicationType::Allergic),
+            "pain_tolerance" | "paintolerance" => Ok(ComplicationType::PainTolerance),
+            "ink_blowout" | "inkblowout" => Ok(ComplicationType::InkBlowout),
+            "skin_rejection" | "skinrejection" => Ok(ComplicationType::SkinRejection),
+            "other" => Ok(ComplicationType::Other),
+            other => Err(format!("Invalid complication type: {}", other)),
+        }
+    }
+}
+
+/// Describes the severity level of a complication.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Severity {
+    /// Minor issue, likely self-resolving
     Mild,
+    /// Moderate issue requiring attention or aftercare adjustment
     Moderate,
+    /// Severe issue requiring intervention or medical follow-up
     Severe,
 }
 
-impl std::fmt::Display for Severity {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl fmt::Display for Severity {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Mild => write!(f, "Mild"),
-            Self::Moderate => write!(f, "Moderate"),
-            Self::Severe => write!(f, "Severe"),
+            Severity::Mild => write!(f, "Mild"),
+            Severity::Moderate => write!(f, "Moderate"),
+            Severity::Severe => write!(f, "Severe"),
         }
     }
 }
 
-/// Impact of a complication on the outcome.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Impact {
-    /// No impact on tattoo quality.
-    None,
-
-    /// Minimal impact, easily recoverable with touch-up.
-    Minimal,
-
-    /// Moderate impact, may require planned touch-up or adjustment.
-    Moderate,
-
-    /// Significant impact, affects design or requires special handling.
-    Significant,
-
-    /// Critical impact, may require additional sessions or major rework.
-    Critical,
-}
-
-impl std::fmt::Display for Impact {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::None => write!(f, "None"),
-            Self::Minimal => write!(f, "Minimal"),
-            Self::Moderate => write!(f, "Moderate"),
-            Self::Significant => write!(f, "Significant"),
-            Self::Critical => write!(f, "Critical"),
+impl Severity {
+    /// Parse severity from string.
+    pub fn parse(s: &str) -> Result<Self, String> {
+        match s.trim().to_lowercase().as_str() {
+            "mild" => Ok(Severity::Mild),
+            "moderate" => Ok(Severity::Moderate),
+            "severe" => Ok(Severity::Severe),
+            other => Err(format!("Invalid severity level: {}", other)),
         }
     }
 }
 
-/// Photo taken at a defined stage.
+/// Records a specific deviation from the ExecutionPlan.
 #[derive(Debug, Clone)]
-pub struct SessionPhoto {
-    /// Stage of the session when photo was taken
-    pub stage: PhotoStage,
-
-    /// Path or reference to the photo
-    pub photo_ref: String,
+pub struct Deviation {
+    /// What differed from plan?
+    what: String,
+    /// Why did it differ?
+    why: String,
+    /// Impact: minor/moderate/significant
+    impact: String,
 }
 
-/// Stage at which a photo was taken.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PhotoStage {
-    /// Photo during progress (in-progress work)
-    Progress,
-
-    /// Photo at final state with wetness (ink bleeding, etc.)
-    FinalWet,
-
-    /// Photo after cleaning (final appearance)
-    FinalClean,
-}
-
-impl std::fmt::Display for PhotoStage {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Progress => write!(f, "Progress"),
-            Self::FinalWet => write!(f, "Final (Wet)"),
-            Self::FinalClean => write!(f, "Final (Clean)"),
+impl Deviation {
+    /// Create a new deviation.
+    pub fn new(what: String, why: String, impact: String) -> Result<Self, String> {
+        if what.trim().is_empty() {
+            return Err("Deviation 'what' cannot be empty".to_string());
         }
+        if why.trim().is_empty() {
+            return Err("Deviation 'why' cannot be empty".to_string());
+        }
+        if impact.trim().is_empty() {
+            return Err("Deviation 'impact' cannot be empty".to_string());
+        }
+
+        let impact_lower = impact.trim().to_lowercase();
+        if !["minor", "moderate", "significant"].contains(&impact_lower.as_str()) {
+            return Err(format!(
+                "Impact must be minor/moderate/significant, got: {}",
+                impact
+            ));
+        }
+
+        Ok(Self { what, why, impact })
     }
+
+    /// Get what differed.
+    pub fn what(&self) -> &str {
+        &self.what
+    }
+
+    /// Get why it differed.
+    pub fn why(&self) -> &str {
+        &self.why
+    }
+
+    /// Get impact assessment.
+    pub fn impact(&self) -> &str {
+        &self.impact
+    }
+}
+
+/// Records a medical or technical complication.
+#[derive(Debug, Clone)]
+pub struct Complication {
+    /// Type of complication
+    complication_type: ComplicationType,
+    /// Severity level
+    severity: Severity,
+    /// How was it managed?
+    management: String,
+    /// Did it resolve during session or will it need aftercare?
+    likely_healed: bool,
+}
+
+impl Complication {
+    /// Create a new complication record.
+    pub fn new(
+        complication_type: ComplicationType,
+        severity: Severity,
+        management: String,
+        likely_healed: bool,
+    ) -> Result<Self, String> {
+        if management.trim().is_empty() {
+            return Err("Complication management cannot be empty".to_string());
+        }
+
+        Ok(Self {
+            complication_type,
+            severity,
+            management,
+            likely_healed,
+        })
+    }
+
+    /// Get complication type.
+    pub fn complication_type(&self) -> ComplicationType {
+        self.complication_type
+    }
+
+    /// Get severity.
+    pub fn severity(&self) -> Severity {
+        self.severity
+    }
+
+    /// Get management description.
+    pub fn management(&self) -> &str {
+        &self.management
+    }
+
+    /// Was the complication likely healed by session end?
+    pub fn likely_healed(&self) -> bool {
+        self.likely_healed
+    }
+}
+
+/// SessionResult: Immutable record of post-execution assessment.
+#[derive(Debug, Clone)]
+pub struct SessionResult {
+    /// Unique result record ID
+    id: String,
+
+    /// Reference to SessionExecution
+    execution_id: String,
+
+    /// Reference to ExecutionPlan
+    plan_id: String,
+
+    /// Reference to booking
+    booking_id: String,
+
+    /// ISO 8601 date when session happened (past date)
+    session_date: String,
+
+    /// Did execution match plan?
+    plan_vs_actual_match: bool,
+
+    /// List of deviations from plan
+    deviations_recorded: Vec<Deviation>,
+
+    /// List of recorded complications
+    complications_recorded: Vec<Complication>,
+
+    /// Quality assessment: 1-5 or poor/fair/good/excellent
+    quality_assessment: String,
+
+    /// Customer satisfaction: very_unsatisfied/unsatisfied/neutral/satisfied/very_satisfied
+    customer_satisfaction: String,
+
+    /// Artist's final assessment of the result
+    artist_notes_on_result: String,
+
+    /// Prediction of how this will heal
+    healed_prediction: String,
+
+    /// Will touch-up likely be needed?
+    touch_up_needed: bool,
+
+    /// If touch_up_needed, reason for touch-up
+    touch_up_reason: String,
+
+    /// Number of final photos taken
+    photos_of_final: u32,
+
+    /// Hardcoded creation timestamp (ISO 8601)
+    created_at: String,
 }
 
 /// Error type for SessionResult operations.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionResultError {
-    /// Session execution ID is invalid or empty.
-    InvalidSessionExecutionId(String),
+    /// Result record ID is empty or invalid
+    InvalidId(String),
 
-    /// Booking ID is invalid or empty.
+    /// Execution ID is empty or invalid
+    InvalidExecutionId(String),
+
+    /// Plan ID is empty or invalid
+    InvalidPlanId(String),
+
+    /// Booking ID is empty or invalid
     InvalidBookingId(String),
 
-    /// Session date is invalid or empty.
+    /// Session date is invalid or in the future
     InvalidSessionDate(String),
 
-    /// Actual duration is zero.
-    ZeroActualDuration,
+    /// Quality assessment is not valid (not 1-5 or poor/fair/good/excellent)
+    InvalidQuality(String),
 
-    /// No needle specs used recorded.
-    NoNeedleSpecsUsed,
+    /// Customer satisfaction is not valid
+    InvalidSatisfaction(String),
 
-    /// Needle size is not recognized.
-    InvalidNeedleSize(String),
+    /// Touch-up needed but reason is empty
+    TouchUpNeededButNoReason(String),
 
-    /// Ink saturation not a recognized value.
-    InvalidInkSaturation(String),
+    /// Invalid complication type
+    InvalidComplication(String),
 
-    /// Line quality not a recognized value.
-    InvalidLineQuality(String),
+    /// Invalid severity level
+    InvalidSeverity(String),
 
-    /// Artist notes are empty.
-    EmptyArtistNotes,
+    /// Artist notes on result cannot be empty
+    EmptyArtistNotes(String),
 
-    /// Predictive healing assessment is empty.
-    EmptyPredictiveHealing,
-
-    /// Next steps are empty.
-    EmptyNextSteps,
-
-    /// No photos provided.
-    NoPhotos,
-
-    /// Missing required photo stage.
-    MissingRequiredPhotoStage(String),
-
-    /// Invalid photo reference.
-    InvalidPhotoReference(String),
-
-    /// Contradiction in data.
-    Contradiction(String),
+    /// Healing prediction cannot be empty
+    EmptyHealingPrediction(String),
 }
 
-impl std::fmt::Display for SessionResultError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl fmt::Display for SessionResultError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidSessionExecutionId(msg) => write!(f, "Invalid session execution ID: {}", msg),
-            Self::InvalidBookingId(msg) => write!(f, "Invalid booking ID: {}", msg),
-            Self::InvalidSessionDate(msg) => write!(f, "Invalid session date: {}", msg),
-            Self::ZeroActualDuration => write!(f, "Actual duration cannot be zero"),
-            Self::NoNeedleSpecsUsed => write!(f, "No needle specs recorded as used"),
-            Self::InvalidNeedleSize(size) => write!(f, "Invalid needle size: {}", size),
-            Self::InvalidInkSaturation(val) => write!(f, "Invalid ink saturation: {}", val),
-            Self::InvalidLineQuality(val) => write!(f, "Invalid line quality: {}", val),
-            Self::EmptyArtistNotes => write!(f, "Artist notes cannot be empty"),
-            Self::EmptyPredictiveHealing => write!(f, "Predictive healing assessment cannot be empty"),
-            Self::EmptyNextSteps => write!(f, "Next steps cannot be empty"),
-            Self::NoPhotos => write!(f, "At least one photo must be provided"),
-            Self::MissingRequiredPhotoStage(stage) => write!(f, "Missing required photo stage: {}", stage),
-            Self::InvalidPhotoReference(msg) => write!(f, "Invalid photo reference: {}", msg),
-            Self::Contradiction(msg) => write!(f, "Contradiction in result: {}", msg),
+            SessionResultError::InvalidId(msg) => write!(f, "InvalidId: {}", msg),
+            SessionResultError::InvalidExecutionId(msg) => write!(f, "InvalidExecutionId: {}", msg),
+            SessionResultError::InvalidPlanId(msg) => write!(f, "InvalidPlanId: {}", msg),
+            SessionResultError::InvalidBookingId(msg) => write!(f, "InvalidBookingId: {}", msg),
+            SessionResultError::InvalidSessionDate(msg) => write!(f, "InvalidSessionDate: {}", msg),
+            SessionResultError::InvalidQuality(msg) => write!(f, "InvalidQuality: {}", msg),
+            SessionResultError::InvalidSatisfaction(msg) => {
+                write!(f, "InvalidSatisfaction: {}", msg)
+            }
+            SessionResultError::TouchUpNeededButNoReason(msg) => {
+                write!(f, "TouchUpNeededButNoReason: {}", msg)
+            }
+            SessionResultError::InvalidComplication(msg) => {
+                write!(f, "InvalidComplication: {}", msg)
+            }
+            SessionResultError::InvalidSeverity(msg) => write!(f, "InvalidSeverity: {}", msg),
+            SessionResultError::EmptyArtistNotes(msg) => {
+                write!(f, "EmptyArtistNotes: {}", msg)
+            }
+            SessionResultError::EmptyHealingPrediction(msg) => {
+                write!(f, "EmptyHealingPrediction: {}", msg)
+            }
         }
     }
 }
 
 impl std::error::Error for SessionResultError {}
 
+/// Helper to validate ISO 8601 date format (YYYY-MM-DD).
+fn validate_iso8601_date(date_str: &str) -> Result<(), String> {
+    let trimmed = date_str.trim();
+    if trimmed.len() != 10 {
+        return Err(format!("Date must be YYYY-MM-DD format, got: {}", date_str));
+    }
+
+    let parts: Vec<&str> = trimmed.split('-').collect();
+    if parts.len() != 3 {
+        return Err(format!("Invalid date format: {}", date_str));
+    }
+
+    let year: u32 = parts[0]
+        .parse()
+        .map_err(|_| format!("Invalid year in date: {}", date_str))?;
+    let month: u32 = parts[1]
+        .parse()
+        .map_err(|_| format!("Invalid month in date: {}", date_str))?;
+    let day: u32 = parts[2]
+        .parse()
+        .map_err(|_| format!("Invalid day in date: {}", date_str))?;
+
+    if !(1..=12).contains(&month) {
+        return Err(format!("Month must be 1-12, got: {}", month));
+    }
+
+    // Validate day against calendar rules for the given month
+    let max_day_for_month = if month == 2 {
+        // Check leap year: divisible by 400 OR (divisible by 4 AND not 100)
+        let is_leap = year % 400 == 0 || (year % 4 == 0 && year % 100 != 0);
+        if is_leap { 29 } else { 28 }
+    } else if [4, 6, 9, 11].contains(&month) {
+        30
+    } else {
+        31
+    };
+
+    if !(1..=max_day_for_month).contains(&day) {
+        return Err(format!(
+            "Day must be 1-{} for month {}, got: {}",
+            max_day_for_month, month, day
+        ));
+    }
+
+    // Reject dates >= "2026-07-31" (current time)
+    // Use lexicographic comparison on YYYY-MM-DD strings
+    if trimmed >= "2026-07-31" {
+        return Err(format!("Date {} is in the future or current day (past events only)", date_str));
+    }
+
+    Ok(())
+}
+
+/// Helper to validate quality assessment.
+fn validate_quality(quality: &str) -> Result<(), String> {
+    let lower = quality.trim().to_lowercase();
+    if lower.chars().all(|c| c.is_numeric()) {
+        let num: u8 = lower
+            .parse()
+            .map_err(|_| format!("Invalid numeric quality: {}", quality))?;
+        if !(1..=5).contains(&num) {
+            return Err(format!("Numeric quality must be 1-5, got: {}", num));
+        }
+    } else if !["poor", "fair", "good", "excellent"].contains(&lower.as_str()) {
+        return Err(format!(
+            "Quality must be 1-5 or poor/fair/good/excellent, got: {}",
+            quality
+        ));
+    }
+    Ok(())
+}
+
+/// Helper to validate customer satisfaction.
+fn validate_satisfaction(satisfaction: &str) -> Result<(), String> {
+    let lower = satisfaction.trim().to_lowercase();
+    if ![
+        "very_unsatisfied",
+        "unsatisfied",
+        "neutral",
+        "satisfied",
+        "very_satisfied",
+    ]
+    .contains(&lower.as_str())
+    {
+        return Err(format!(
+            "Satisfaction must be one of: very_unsatisfied/unsatisfied/neutral/satisfied/very_satisfied, got: {}",
+            satisfaction
+        ));
+    }
+    Ok(())
+}
+
 impl SessionResult {
     /// Create a new SessionResult with full validation.
     ///
     /// This constructor validates that:
     /// - All IDs are non-empty
-    /// - Duration is positive
-    /// - Line quality and ink saturation are recognized values
-    /// - Photos include the required final_clean stage
-    /// - All text fields are non-empty
+    /// - session_date is valid ISO 8601 and in the past
+    /// - quality_assessment is valid (1-5 or poor/fair/good/excellent)
+    /// - customer_satisfaction is valid
+    /// - If touch_up_needed is true, touch_up_reason must be non-empty
+    /// - Artist notes and healing prediction are non-empty
+    /// - photos_of_final >= 0
     ///
     /// Returns Ok(SessionResult) if valid.
     /// Returns Err with specific reason if invalid.
     pub fn new(
         id: String,
-        session_execution_id: String,
+        execution_id: String,
+        plan_id: String,
         booking_id: String,
         session_date: String,
-        actual_duration_min: u32,
-        needle_specs_used: Vec<NeedleSpec>,
-        deviations_from_plan: Vec<Deviation>,
-        complications: Vec<Complication>,
-        ink_saturation_visual: String,
-        line_quality: String,
-        design_match: bool,
-        photos: Vec<SessionPhoto>,
-        artist_notes: String,
-        predictive_healing: String,
+        plan_vs_actual_match: bool,
+        deviations_recorded: Vec<Deviation>,
+        complications_recorded: Vec<Complication>,
+        quality_assessment: String,
+        customer_satisfaction: String,
+        artist_notes_on_result: String,
+        healed_prediction: String,
         touch_up_needed: bool,
-        next_steps: String,
+        touch_up_reason: String,
+        photos_of_final: u32,
     ) -> Result<Self, SessionResultError> {
         // Validate IDs
-        if session_execution_id.trim().is_empty() {
-            return Err(SessionResultError::InvalidSessionExecutionId(
-                "Cannot be empty".to_string(),
+        if id.trim().is_empty() {
+            return Err(SessionResultError::InvalidId(
+                "Result record ID cannot be empty".to_string(),
+            ));
+        }
+
+        if execution_id.trim().is_empty() {
+            return Err(SessionResultError::InvalidExecutionId(
+                "Execution ID cannot be empty".to_string(),
+            ));
+        }
+
+        if plan_id.trim().is_empty() {
+            return Err(SessionResultError::InvalidPlanId(
+                "Plan ID cannot be empty".to_string(),
             ));
         }
 
         if booking_id.trim().is_empty() {
             return Err(SessionResultError::InvalidBookingId(
-                "Cannot be empty".to_string(),
+                "Booking ID cannot be empty".to_string(),
             ));
         }
 
-        if session_date.trim().is_empty() {
-            return Err(SessionResultError::InvalidSessionDate(
-                "Cannot be empty".to_string(),
+        // Validate session date
+        validate_iso8601_date(&session_date).map_err(SessionResultError::InvalidSessionDate)?;
+
+        // Validate quality
+        validate_quality(&quality_assessment)
+            .map_err(SessionResultError::InvalidQuality)?;
+
+        // Validate satisfaction
+        validate_satisfaction(&customer_satisfaction)
+            .map_err(SessionResultError::InvalidSatisfaction)?;
+
+        // Validate artist notes
+        if artist_notes_on_result.trim().is_empty() {
+            return Err(SessionResultError::EmptyArtistNotes(
+                "Artist notes on result cannot be empty".to_string(),
             ));
         }
 
-        // Validate duration
-        if actual_duration_min == 0 {
-            return Err(SessionResultError::ZeroActualDuration);
+        // Validate healing prediction
+        if healed_prediction.trim().is_empty() {
+            return Err(SessionResultError::EmptyHealingPrediction(
+                "Healing prediction cannot be empty".to_string(),
+            ));
         }
 
-        // Validate needle specs
-        validate_needle_specs_used(&needle_specs_used)?;
-
-        // Validate quality assessments
-        validate_ink_saturation(&ink_saturation_visual)?;
-        validate_line_quality(&line_quality)?;
-
-        // Validate photos
-        validate_photos(&photos)?;
-
-        // Validate text fields
-        if artist_notes.trim().is_empty() {
-            return Err(SessionResultError::EmptyArtistNotes);
+        // Validate touch-up reason if needed
+        if touch_up_needed && touch_up_reason.trim().is_empty() {
+            return Err(SessionResultError::TouchUpNeededButNoReason(
+                "Touch-up reason must be provided when touch_up_needed is true".to_string(),
+            ));
         }
 
-        if predictive_healing.trim().is_empty() {
-            return Err(SessionResultError::EmptyPredictiveHealing);
-        }
-
-        if next_steps.trim().is_empty() {
-            return Err(SessionResultError::EmptyNextSteps);
-        }
-
-        // Validation complete
         Ok(Self {
             id,
-            session_execution_id,
+            execution_id,
+            plan_id,
             booking_id,
             session_date,
-            actual_duration_min,
-            needle_specs_used,
-            deviations_from_plan,
-            complications,
-            ink_saturation_visual,
-            line_quality,
-            design_match,
-            photos,
-            artist_notes,
-            predictive_healing,
+            plan_vs_actual_match,
+            deviations_recorded,
+            complications_recorded,
+            quality_assessment,
+            customer_satisfaction,
+            artist_notes_on_result,
+            healed_prediction,
             touch_up_needed,
-            next_steps,
+            touch_up_reason,
+            photos_of_final,
+            created_at: "2026-07-31T00:00:00Z".to_string(),
         })
     }
 
-    /// Get the session execution ID.
-    pub fn session_execution_id(&self) -> &str {
-        &self.session_execution_id
-    }
-
-    /// Get the booking ID.
-    pub fn booking_id(&self) -> &str {
-        &self.booking_id
-    }
-
-    /// Get the session date.
-    pub fn session_date(&self) -> &str {
-        &self.session_date
-    }
-
-    /// Get actual duration in minutes.
-    pub fn actual_duration_min(&self) -> u32 {
-        self.actual_duration_min
-    }
-
-    /// Get needle specs used.
-    pub fn needle_specs_used(&self) -> &[NeedleSpec] {
-        &self.needle_specs_used
-    }
-
-    /// Get deviations from plan.
-    pub fn deviations_from_plan(&self) -> &[Deviation] {
-        &self.deviations_from_plan
-    }
-
-    /// Get complications.
-    pub fn complications(&self) -> &[Complication] {
-        &self.complications
-    }
-
-    /// Get ink saturation assessment.
-    pub fn ink_saturation_visual(&self) -> &str {
-        &self.ink_saturation_visual
-    }
-
-    /// Get line quality assessment.
-    pub fn line_quality(&self) -> &str {
-        &self.line_quality
-    }
-
-    /// Check if design matches approved design.
-    pub fn design_match(&self) -> bool {
-        self.design_match
-    }
-
-    /// Get photos.
-    pub fn photos(&self) -> &[SessionPhoto] {
-        &self.photos
-    }
-
-    /// Get artist notes.
-    pub fn artist_notes(&self) -> &str {
-        &self.artist_notes
-    }
-
-    /// Get predictive healing.
-    pub fn predictive_healing(&self) -> &str {
-        &self.predictive_healing
-    }
-
-    /// Check if touch-up is needed.
-    pub fn touch_up_needed(&self) -> bool {
-        self.touch_up_needed
-    }
-
-    /// Get next steps.
-    pub fn next_steps(&self) -> &str {
-        &self.next_steps
-    }
-
-    /// Get unique identifier.
-    pub fn id(&self) -> &str {
-        &self.id
-    }
-
-    /// Total count of complications.
-    pub fn total_complications_count(&self) -> usize {
-        self.complications.len()
-    }
-
-    /// Get the highest severity among complications.
-    pub fn severity_assessment(&self) -> Option<Severity> {
-        self.complications
-            .iter()
-            .map(|c| c.severity)
-            .max()
-    }
-
-    /// Was execution clean (no deviations, no complications)?
+    /// Was execution completely clean (no deviations, no complications, good+ quality)?
     pub fn was_execution_clean(&self) -> bool {
-        self.deviations_from_plan.is_empty() && self.complications.is_empty()
+        self.deviations_recorded.is_empty()
+            && self.complications_recorded.is_empty()
+            && (self.quality_assessment == "good"
+                || self.quality_assessment == "excellent"
+                || self.quality_assessment == "4"
+                || self.quality_assessment == "5")
     }
 
-    /// Does this session require urgent follow-up (severe complications)?
+    /// Does this result require urgent follow-up (severe complications)?
     pub fn requires_urgent_followup(&self) -> bool {
-        self.complications
+        self.complications_recorded
             .iter()
             .any(|c| c.severity == Severity::Severe)
     }
 
-    /// Get photo at a specific stage if it exists.
-    pub fn get_photo(&self, stage: PhotoStage) -> Option<&SessionPhoto> {
-        self.photos.iter().find(|p| p.stage == stage)
-    }
-}
+    /// Overall severity assessment: none/minor/moderate/severe
+    pub fn severity_assessment(&self) -> String {
+        if self.complications_recorded.is_empty() && self.deviations_recorded.is_empty() {
+            return "none".to_string();
+        }
 
-/// Validate needle specifications used.
-fn validate_needle_specs_used(specs: &[NeedleSpec]) -> Result<(), SessionResultError> {
-    if specs.is_empty() {
-        return Err(SessionResultError::NoNeedleSpecsUsed);
-    }
+        let max_complication_severity = self
+            .complications_recorded
+            .iter()
+            .map(|c| c.severity)
+            .max()
+            .unwrap_or(Severity::Mild);
 
-    const RECOGNIZED_SIZES: &[&str] = &[
-        "1RL", "3RL", "5RL", "7RL", "9RL", "11RL", "13RL", "15RL", "7M1", "9M1", "11M1",
-        "13M1", "1D", "3D", "5D", "7D", "9D",
-    ];
+        let has_significant_deviation = self
+            .deviations_recorded
+            .iter()
+            .any(|d| d.impact.to_lowercase() == "significant");
 
-    for spec in specs {
-        for size in &spec.sizes {
-            if !RECOGNIZED_SIZES.contains(&size.as_str()) {
-                return Err(SessionResultError::InvalidNeedleSize(
-                    format!("'{}' is not a recognized needle size", size),
-                ));
-            }
+        match (max_complication_severity, has_significant_deviation) {
+            (Severity::Severe, _) => "severe".to_string(),
+            (Severity::Moderate, true) => "severe".to_string(),
+            (Severity::Moderate, false) => "moderate".to_string(),
+            (Severity::Mild, true) => "moderate".to_string(),
+            (Severity::Mild, false) => "minor".to_string(),
         }
     }
 
-    Ok(())
-}
+    /// Get a human-readable summary of the result.
+    pub fn get_summary(&self) -> String {
+        let mut summary = String::new();
 
-/// Validate ink saturation value.
-fn validate_ink_saturation(saturation: &str) -> Result<(), SessionResultError> {
-    const RECOGNIZED: &[&str] = &["deep", "medium", "light"];
-    if !RECOGNIZED.contains(&saturation.to_lowercase().as_str()) {
-        return Err(SessionResultError::InvalidInkSaturation(
-            format!("Must be 'deep', 'medium', or 'light', got '{}'", saturation),
+        if self.plan_vs_actual_match {
+            summary.push_str("Execution matched plan. ");
+        } else {
+            summary.push_str("Execution deviated from plan. ");
+        }
+
+        summary.push_str(&format!(
+            "Quality: {}. Customer satisfaction: {}. ",
+            self.quality_assessment, self.customer_satisfaction
         ));
-    }
-    Ok(())
-}
 
-/// Validate line quality value.
-fn validate_line_quality(quality: &str) -> Result<(), SessionResultError> {
-    const RECOGNIZED: &[&str] = &["excellent", "good", "acceptable", "poor"];
-    if !RECOGNIZED.contains(&quality.to_lowercase().as_str()) {
-        return Err(SessionResultError::InvalidLineQuality(
-            format!("Must be 'excellent', 'good', 'acceptable', or 'poor', got '{}'", quality),
-        ));
-    }
-    Ok(())
-}
+        if !self.deviations_recorded.is_empty() {
+            summary.push_str(&format!("{} deviations recorded. ", self.deviations_recorded.len()));
+        }
 
-/// Validate photos.
-fn validate_photos(photos: &[SessionPhoto]) -> Result<(), SessionResultError> {
-    if photos.is_empty() {
-        return Err(SessionResultError::NoPhotos);
-    }
-
-    // Check for required final_clean photo
-    if !photos.iter().any(|p| p.stage == PhotoStage::FinalClean) {
-        return Err(SessionResultError::MissingRequiredPhotoStage(
-            "FinalClean".to_string(),
-        ));
-    }
-
-    // Check photo references are non-empty
-    for photo in photos {
-        if photo.photo_ref.trim().is_empty() {
-            return Err(SessionResultError::InvalidPhotoReference(
-                "Photo reference cannot be empty".to_string(),
+        if !self.complications_recorded.is_empty() {
+            summary.push_str(&format!(
+                "{} complications ({} severe). ",
+                self.complications_recorded.len(),
+                self.complications_recorded
+                    .iter()
+                    .filter(|c| c.severity == Severity::Severe)
+                    .count()
             ));
         }
+
+        if self.touch_up_needed {
+            summary.push_str("Touch-up recommended. ");
+        }
+
+        summary.push_str(&format!(
+            "Severity: {}. Photos: {}.",
+            self.severity_assessment(),
+            self.photos_of_final
+        ));
+
+        summary.trim_end().to_string()
     }
 
-    Ok(())
+    /// Get result record ID.
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// Get execution ID reference.
+    pub fn execution_id(&self) -> &str {
+        &self.execution_id
+    }
+
+    /// Get plan ID reference.
+    pub fn plan_id(&self) -> &str {
+        &self.plan_id
+    }
+
+    /// Get booking ID reference.
+    pub fn booking_id(&self) -> &str {
+        &self.booking_id
+    }
+
+    /// Get session date.
+    pub fn session_date(&self) -> &str {
+        &self.session_date
+    }
+
+    /// Did execution match plan?
+    pub fn plan_vs_actual_match(&self) -> bool {
+        self.plan_vs_actual_match
+    }
+
+    /// Get deviations recorded.
+    pub fn deviations_recorded(&self) -> &[Deviation] {
+        &self.deviations_recorded
+    }
+
+    /// Get complications recorded.
+    pub fn complications_recorded(&self) -> &[Complication] {
+        &self.complications_recorded
+    }
+
+    /// Get quality assessment.
+    pub fn quality_assessment(&self) -> &str {
+        &self.quality_assessment
+    }
+
+    /// Get customer satisfaction.
+    pub fn customer_satisfaction(&self) -> &str {
+        &self.customer_satisfaction
+    }
+
+    /// Get artist notes on result.
+    pub fn artist_notes_on_result(&self) -> &str {
+        &self.artist_notes_on_result
+    }
+
+    /// Get healing prediction.
+    pub fn healed_prediction(&self) -> &str {
+        &self.healed_prediction
+    }
+
+    /// Will touch-up be needed?
+    pub fn touch_up_needed(&self) -> bool {
+        self.touch_up_needed
+    }
+
+    /// Get touch-up reason.
+    pub fn touch_up_reason(&self) -> &str {
+        &self.touch_up_reason
+    }
+
+    /// Get number of final photos.
+    pub fn photos_of_final(&self) -> u32 {
+        self.photos_of_final
+    }
+
+    /// Get creation timestamp.
+    pub fn created_at(&self) -> &str {
+        &self.created_at
+    }
 }
 
 #[cfg(test)]
@@ -578,541 +703,861 @@ mod tests {
     fn create_simple_result() -> Result<SessionResult, SessionResultError> {
         SessionResult::new(
             "result_001".to_string(),
-            "session_exec_001".to_string(),
+            "exec_001".to_string(),
+            "plan_001".to_string(),
             "booking_001".to_string(),
-            "2026-07-30T14:00:00Z".to_string(),
-            120, // 2 hours
-            vec![NeedleSpec {
-                session_number: 1,
-                purpose: "outline".to_string(),
-                sizes: vec!["5RL".to_string()],
-            }],
-            vec![], // No deviations
-            vec![], // No complications
-            "medium".to_string(),
-            "good".to_string(),
-            true, // Design matches
-            vec![SessionPhoto {
-                stage: PhotoStage::FinalClean,
-                photo_ref: "/photos/session_001_final.jpg".to_string(),
-            }],
-            "Session went smoothly. Excellent cooperation from customer.".to_string(),
-            "Should heal beautifully with proper aftercare. Watch for normal scabbing.".to_string(),
-            false, // No touch-up needed
-            "Follow standard aftercare. Check in after 7 days.".to_string(),
+            "2026-07-30".to_string(),
+            true,
+            vec![],
+            vec![],
+            "excellent".to_string(),
+            "very_satisfied".to_string(),
+            "Perfect execution, minimal bleeding, clean lines.".to_string(),
+            "Should heal very well with standard aftercare.".to_string(),
+            false,
+            "".to_string(),
+            5,
         )
     }
 
     #[test]
-    fn test_valid_simple_result() {
+    fn test_create_valid_simple_result() {
         let result = create_simple_result();
         assert!(result.is_ok());
-        let sr = result.unwrap();
-        assert_eq!(sr.booking_id(), "booking_001");
-        assert_eq!(sr.actual_duration_min(), 120);
-        assert_eq!(sr.line_quality(), "good");
-        assert!(sr.design_match());
-        assert!(!sr.touch_up_needed());
-        assert!(sr.was_execution_clean());
-        assert!(!sr.requires_urgent_followup());
+        let r = result.unwrap();
+        assert_eq!(r.id(), "result_001");
+        assert_eq!(r.execution_id(), "exec_001");
+        assert!(r.plan_vs_actual_match());
     }
 
     #[test]
-    fn test_valid_complex_result_with_complications() {
+    fn test_invalid_id_empty() {
+        let result = SessionResult::new(
+            "".to_string(),
+            "exec_001".to_string(),
+            "plan_001".to_string(),
+            "booking_001".to_string(),
+            "2026-07-30".to_string(),
+            true,
+            vec![],
+            vec![],
+            "good".to_string(),
+            "satisfied".to_string(),
+            "Good result.".to_string(),
+            "Good healing expected.".to_string(),
+            false,
+            "".to_string(),
+            3,
+        );
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            SessionResultError::InvalidId(_) => (),
+            e => panic!("Expected InvalidId, got {:?}", e),
+        }
+    }
+
+    #[test]
+    fn test_invalid_execution_id_empty() {
+        let result = SessionResult::new(
+            "result_001".to_string(),
+            "".to_string(),
+            "plan_001".to_string(),
+            "booking_001".to_string(),
+            "2026-07-30".to_string(),
+            true,
+            vec![],
+            vec![],
+            "good".to_string(),
+            "satisfied".to_string(),
+            "Good result.".to_string(),
+            "Good healing expected.".to_string(),
+            false,
+            "".to_string(),
+            3,
+        );
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            SessionResultError::InvalidExecutionId(_) => (),
+            e => panic!("Expected InvalidExecutionId, got {:?}", e),
+        }
+    }
+
+    #[test]
+    fn test_invalid_plan_id_empty() {
+        let result = SessionResult::new(
+            "result_001".to_string(),
+            "exec_001".to_string(),
+            "".to_string(),
+            "booking_001".to_string(),
+            "2026-07-30".to_string(),
+            true,
+            vec![],
+            vec![],
+            "good".to_string(),
+            "satisfied".to_string(),
+            "Good result.".to_string(),
+            "Good healing expected.".to_string(),
+            false,
+            "".to_string(),
+            3,
+        );
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            SessionResultError::InvalidPlanId(_) => (),
+            e => panic!("Expected InvalidPlanId, got {:?}", e),
+        }
+    }
+
+    #[test]
+    fn test_invalid_session_date_future() {
+        let result = SessionResult::new(
+            "result_001".to_string(),
+            "exec_001".to_string(),
+            "plan_001".to_string(),
+            "booking_001".to_string(),
+            "2027-07-30".to_string(),
+            true,
+            vec![],
+            vec![],
+            "good".to_string(),
+            "satisfied".to_string(),
+            "Good result.".to_string(),
+            "Good healing expected.".to_string(),
+            false,
+            "".to_string(),
+            3,
+        );
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            SessionResultError::InvalidSessionDate(_) => (),
+            e => panic!("Expected InvalidSessionDate, got {:?}", e),
+        }
+    }
+
+    #[test]
+    fn test_was_execution_clean_perfect() {
+        let result = create_simple_result().unwrap();
+        assert!(result.was_execution_clean());
+    }
+
+    #[test]
+    fn test_was_execution_clean_with_deviation() {
+        let dev = Deviation::new(
+            "Needle change".to_string(),
+            "Customer request".to_string(),
+            "minor".to_string(),
+        )
+        .unwrap();
+
         let result = SessionResult::new(
             "result_002".to_string(),
-            "session_exec_002".to_string(),
+            "exec_002".to_string(),
+            "plan_002".to_string(),
             "booking_002".to_string(),
-            "2026-07-30T14:00:00Z".to_string(),
-            150,
-            vec![
-                NeedleSpec {
-                    session_number: 1,
-                    purpose: "outline".to_string(),
-                    sizes: vec!["5RL".to_string()],
-                },
-                NeedleSpec {
-                    session_number: 1,
-                    purpose: "fill".to_string(),
-                    sizes: vec!["7M1".to_string()],
-                },
-            ],
-            vec![Deviation {
-                what: "Switched to lighter pressure on ribs".to_string(),
-                why: "Customer pain level rising".to_string(),
-                impact: "Lines slightly thinner in rib area but still acceptable".to_string(),
-            }],
-            vec![
-                Complication {
-                    complication_type: ComplicationType::Swelling,
-                    severity: Severity::Mild,
-                    description: "Minor swelling on rib area, expected for location".to_string(),
-                    managed_how: "Applied cool compress, elevated during breaks".to_string(),
-                    impact_on_outcome: Impact::Minimal,
-                },
-                Complication {
-                    complication_type: ComplicationType::Pain,
-                    severity: Severity::Moderate,
-                    description: "Customer experienced moderate pain on ribs during fill phase".to_string(),
-                    managed_how: "Extended breaks, reduced pressure, topical numbing".to_string(),
-                    impact_on_outcome: Impact::None,
-                },
-            ],
-            "medium".to_string(),
-            "acceptable".to_string(),
-            true,
-            vec![
-                SessionPhoto {
-                    stage: PhotoStage::Progress,
-                    photo_ref: "/photos/session_002_progress.jpg".to_string(),
-                },
-                SessionPhoto {
-                    stage: PhotoStage::FinalWet,
-                    photo_ref: "/photos/session_002_wet.jpg".to_string(),
-                },
-                SessionPhoto {
-                    stage: PhotoStage::FinalClean,
-                    photo_ref: "/photos/session_002_final.jpg".to_string(),
-                },
-            ],
-            "Rib placement challenging for customer. Responded well to adjusted approach. High pain tolerance built through session.".to_string(),
-            "Healing should be normal but monitor rib area for extended swelling. Pain may continue for 24-48 hours.".to_string(),
-            true, // Touch-up needed for rib area
-            "Touch-up in 8-10 weeks for rib definition. Use lighter needles if customer requests.".to_string(),
-        );
-        assert!(result.is_ok());
-        let sr = result.unwrap();
-        assert_eq!(sr.total_complications_count(), 2);
-        assert_eq!(sr.severity_assessment(), Some(Severity::Moderate));
-        assert!(!sr.was_execution_clean());
-        assert!(!sr.requires_urgent_followup());
-        assert!(sr.touch_up_needed());
-        assert_eq!(sr.deviations_from_plan().len(), 1);
+            "2026-07-30".to_string(),
+            false,
+            vec![dev],
+            vec![],
+            "good".to_string(),
+            "satisfied".to_string(),
+            "Good.".to_string(),
+            "Will heal well.".to_string(),
+            false,
+            "".to_string(),
+            3,
+        )
+        .unwrap();
+        assert!(!result.was_execution_clean());
     }
 
     #[test]
-    fn test_severe_complication_urgent_followup() {
+    fn test_requires_urgent_followup_severe() {
+        let comp = Complication::new(
+            ComplicationType::Infection,
+            Severity::Severe,
+            "Prescribed antibiotics.".to_string(),
+            false,
+        )
+        .unwrap();
+
         let result = SessionResult::new(
             "result_003".to_string(),
-            "session_exec_003".to_string(),
+            "exec_003".to_string(),
+            "plan_003".to_string(),
             "booking_003".to_string(),
-            "2026-07-30T14:00:00Z".to_string(),
-            90,
-            vec![NeedleSpec {
-                session_number: 1,
-                purpose: "outline".to_string(),
-                sizes: vec!["5RL".to_string()],
-            }],
-            vec![],
-            vec![Complication {
-                complication_type: ComplicationType::AllergicReaction,
-                severity: Severity::Severe,
-                description: "Severe swelling and rash appeared 30 minutes into session".to_string(),
-                managed_how: "Stopped immediately. Applied antihistamine. Recommended immediate medical attention.".to_string(),
-                impact_on_outcome: Impact::Critical,
-            }],
-            "light".to_string(),
-            "poor".to_string(),
-            false,
-            vec![SessionPhoto {
-                stage: PhotoStage::FinalClean,
-                photo_ref: "/photos/session_003_final.jpg".to_string(),
-            }],
-            "Severe allergic reaction observed. Session terminated for customer safety.".to_string(),
-            "Customer needs immediate medical evaluation. Do not continue without testing ink compatibility.".to_string(),
+            "2026-07-30".to_string(),
             true,
-            "Contact customer immediately. Arrange medical evaluation. If allergic reaction confirmed, may need alternative ink. Future sessions require patch test.".to_string(),
-        );
-        assert!(result.is_ok());
-        let sr = result.unwrap();
-        assert!(sr.requires_urgent_followup());
-        assert_eq!(sr.severity_assessment(), Some(Severity::Severe));
+            vec![],
+            vec![comp],
+            "good".to_string(),
+            "neutral".to_string(),
+            "Infection present.".to_string(),
+            "Needs monitoring.".to_string(),
+            false,
+            "".to_string(),
+            3,
+        )
+        .unwrap();
+        assert!(result.requires_urgent_followup());
     }
 
     #[test]
-    fn test_invalid_session_execution_id() {
-        let result = SessionResult::new(
+    fn test_severity_assessment_none() {
+        let r = create_simple_result().unwrap();
+        assert_eq!(r.severity_assessment(), "none");
+    }
+
+    #[test]
+    fn test_severity_assessment_minor() {
+        let dev = Deviation::new(
+            "Minor change".to_string(),
+            "Feedback".to_string(),
+            "minor".to_string(),
+        )
+        .unwrap();
+
+        let r = SessionResult::new(
             "result_004".to_string(),
-            "".to_string(), // INVALID
+            "exec_004".to_string(),
+            "plan_004".to_string(),
             "booking_004".to_string(),
-            "2026-07-30T14:00:00Z".to_string(),
-            120,
-            vec![NeedleSpec {
-                session_number: 1,
-                purpose: "outline".to_string(),
-                sizes: vec!["5RL".to_string()],
-            }],
-            vec![],
-            vec![],
-            "medium".to_string(),
-            "good".to_string(),
-            true,
-            vec![SessionPhoto {
-                stage: PhotoStage::FinalClean,
-                photo_ref: "/photos/session_004_final.jpg".to_string(),
-            }],
-            "Good session.".to_string(),
-            "Normal healing expected.".to_string(),
+            "2026-07-30".to_string(),
             false,
-            "Standard aftercare.".to_string(),
-        );
-        assert!(result.is_err());
-        match result.unwrap_err() {
-            SessionResultError::InvalidSessionExecutionId(_) => (),
-            e => panic!("Expected InvalidSessionExecutionId, got {:?}", e),
-        }
+            vec![dev],
+            vec![],
+            "good".to_string(),
+            "satisfied".to_string(),
+            "Good.".to_string(),
+            "Will heal.".to_string(),
+            false,
+            "".to_string(),
+            3,
+        )
+        .unwrap();
+        assert_eq!(r.severity_assessment(), "minor");
     }
 
     #[test]
-    fn test_invalid_booking_id() {
-        let result = SessionResult::new(
+    fn test_severity_assessment_moderate() {
+        let comp = Complication::new(
+            ComplicationType::Allergic,
+            Severity::Moderate,
+            "Cream applied.".to_string(),
+            true,
+        )
+        .unwrap();
+
+        let r = SessionResult::new(
             "result_005".to_string(),
-            "session_exec_005".to_string(),
-            "".to_string(), // INVALID
-            "2026-07-30T14:00:00Z".to_string(),
-            120,
-            vec![NeedleSpec {
-                session_number: 1,
-                purpose: "outline".to_string(),
-                sizes: vec!["5RL".to_string()],
-            }],
-            vec![],
-            vec![],
-            "medium".to_string(),
-            "good".to_string(),
+            "exec_005".to_string(),
+            "plan_005".to_string(),
+            "booking_005".to_string(),
+            "2026-07-30".to_string(),
             true,
-            vec![SessionPhoto {
-                stage: PhotoStage::FinalClean,
-                photo_ref: "/photos/session_005_final.jpg".to_string(),
-            }],
-            "Good session.".to_string(),
-            "Normal healing expected.".to_string(),
+            vec![],
+            vec![comp],
+            "good".to_string(),
+            "neutral".to_string(),
+            "Good.".to_string(),
+            "Will heal with care.".to_string(),
             false,
-            "Standard aftercare.".to_string(),
-        );
-        assert!(result.is_err());
+            "".to_string(),
+            3,
+        )
+        .unwrap();
+        assert_eq!(r.severity_assessment(), "moderate");
     }
 
     #[test]
-    fn test_zero_duration() {
-        let result = SessionResult::new(
+    fn test_severity_assessment_severe() {
+        let comp = Complication::new(
+            ComplicationType::SkinRejection,
+            Severity::Severe,
+            "Referred.".to_string(),
+            false,
+        )
+        .unwrap();
+
+        let r = SessionResult::new(
             "result_006".to_string(),
-            "session_exec_006".to_string(),
+            "exec_006".to_string(),
+            "plan_006".to_string(),
             "booking_006".to_string(),
-            "2026-07-30T14:00:00Z".to_string(),
-            0, // INVALID
-            vec![NeedleSpec {
-                session_number: 1,
-                purpose: "outline".to_string(),
-                sizes: vec!["5RL".to_string()],
-            }],
-            vec![],
-            vec![],
-            "medium".to_string(),
-            "good".to_string(),
+            "2026-07-30".to_string(),
             true,
-            vec![SessionPhoto {
-                stage: PhotoStage::FinalClean,
-                photo_ref: "/photos/session_006_final.jpg".to_string(),
-            }],
-            "Good session.".to_string(),
-            "Normal healing expected.".to_string(),
+            vec![],
+            vec![comp],
+            "good".to_string(),
+            "unsatisfied".to_string(),
+            "Complication.".to_string(),
+            "Medical monitoring.".to_string(),
             false,
-            "Standard aftercare.".to_string(),
+            "".to_string(),
+            2,
+        )
+        .unwrap();
+        assert_eq!(r.severity_assessment(), "severe");
+    }
+
+    #[test]
+    fn test_get_summary_perfect() {
+        let r = create_simple_result().unwrap();
+        let s = r.get_summary();
+        assert!(s.contains("matched"));
+        assert!(s.contains("excellent"));
+        assert!(s.contains("very_satisfied"));
+    }
+
+    #[test]
+    fn test_immutability() {
+        let r = create_simple_result().unwrap();
+        let id1 = r.id().to_string();
+        let id2 = r.id().to_string();
+        assert_eq!(id1, id2);
+    }
+
+    #[test]
+    fn test_all_getters() {
+        let r = create_simple_result().unwrap();
+        assert_eq!(r.id(), "result_001");
+        assert_eq!(r.execution_id(), "exec_001");
+        assert_eq!(r.plan_id(), "plan_001");
+        assert_eq!(r.booking_id(), "booking_001");
+        assert_eq!(r.session_date(), "2026-07-30");
+        assert!(r.plan_vs_actual_match());
+        assert_eq!(r.quality_assessment(), "excellent");
+        assert_eq!(r.photos_of_final(), 5);
+        assert!(!r.touch_up_needed());
+    }
+
+    #[test]
+    fn test_deviation_creation() {
+        let d = Deviation::new(
+            "Uneven".to_string(),
+            "Flinch".to_string(),
+            "minor".to_string(),
         );
-        assert!(result.is_err());
-        match result.unwrap_err() {
-            SessionResultError::ZeroActualDuration => (),
-            e => panic!("Expected ZeroActualDuration, got {:?}", e),
+        assert!(d.is_ok());
+        let dev = d.unwrap();
+        assert_eq!(dev.what(), "Uneven");
+        assert_eq!(dev.why(), "Flinch");
+        assert_eq!(dev.impact(), "minor");
+    }
+
+    #[test]
+    fn test_complication_creation() {
+        let c = Complication::new(
+            ComplicationType::Bleeding,
+            Severity::Mild,
+            "Pressure applied.".to_string(),
+            true,
+        );
+        assert!(c.is_ok());
+        let comp = c.unwrap();
+        assert_eq!(comp.complication_type(), ComplicationType::Bleeding);
+        assert_eq!(comp.severity(), Severity::Mild);
+        assert!(comp.likely_healed());
+    }
+
+    #[test]
+    fn test_complication_types_all() {
+        let types = vec![
+            ComplicationType::Bleeding,
+            ComplicationType::Infection,
+            ComplicationType::Allergic,
+            ComplicationType::PainTolerance,
+            ComplicationType::InkBlowout,
+            ComplicationType::SkinRejection,
+            ComplicationType::Other,
+        ];
+        for t in types {
+            let c = Complication::new(t, Severity::Mild, "Managed.".to_string(), true);
+            assert!(c.is_ok());
         }
     }
 
     #[test]
-    fn test_invalid_ink_saturation() {
-        let result = SessionResult::new(
+    fn test_severity_ordering() {
+        assert!(Severity::Mild < Severity::Moderate);
+        assert!(Severity::Moderate < Severity::Severe);
+    }
+
+    #[test]
+    fn test_touch_up_needed_with_reason() {
+        let r = SessionResult::new(
             "result_007".to_string(),
-            "session_exec_007".to_string(),
+            "exec_007".to_string(),
+            "plan_007".to_string(),
             "booking_007".to_string(),
-            "2026-07-30T14:00:00Z".to_string(),
-            120,
-            vec![NeedleSpec {
-                session_number: 1,
-                purpose: "outline".to_string(),
-                sizes: vec!["5RL".to_string()],
-            }],
-            vec![],
-            vec![],
-            "super_deep".to_string(), // INVALID
-            "good".to_string(),
+            "2026-07-30".to_string(),
             true,
-            vec![SessionPhoto {
-                stage: PhotoStage::FinalClean,
-                photo_ref: "/photos/session_007_final.jpg".to_string(),
-            }],
-            "Good session.".to_string(),
-            "Normal healing expected.".to_string(),
-            false,
-            "Standard aftercare.".to_string(),
+            vec![],
+            vec![],
+            "fair".to_string(),
+            "neutral".to_string(),
+            "Good.".to_string(),
+            "Good.".to_string(),
+            true,
+            "Color refresh in 8 weeks.".to_string(),
+            3,
         );
-        assert!(result.is_err());
-        match result.unwrap_err() {
-            SessionResultError::InvalidInkSaturation(_) => (),
-            e => panic!("Expected InvalidInkSaturation, got {:?}", e),
+        assert!(r.is_ok());
+        let result = r.unwrap();
+        assert!(result.touch_up_needed());
+        assert_eq!(result.touch_up_reason(), "Color refresh in 8 weeks.");
+    }
+
+    #[test]
+    fn test_created_at_hardcoded() {
+        let r = create_simple_result().unwrap();
+        assert_eq!(r.created_at(), "2026-07-31T00:00:00Z");
+    }
+
+    #[test]
+    fn test_quality_parsing_all() {
+        let qualities = vec!["poor", "fair", "good", "excellent", "1", "2", "3", "4", "5"];
+        for q in qualities {
+            let r = SessionResult::new(
+                "id".to_string(),
+                "e".to_string(),
+                "p".to_string(),
+                "b".to_string(),
+                "2026-07-30".to_string(),
+                true,
+                vec![],
+                vec![],
+                q.to_string(),
+                "satisfied".to_string(),
+                "Note.".to_string(),
+                "Healing.".to_string(),
+                false,
+                "".to_string(),
+                1,
+            );
+            assert!(r.is_ok(), "Failed for quality: {}", q);
         }
     }
 
     #[test]
-    fn test_invalid_line_quality() {
-        let result = SessionResult::new(
-            "result_008".to_string(),
-            "session_exec_008".to_string(),
-            "booking_008".to_string(),
-            "2026-07-30T14:00:00Z".to_string(),
-            120,
-            vec![NeedleSpec {
-                session_number: 1,
-                purpose: "outline".to_string(),
-                sizes: vec!["5RL".to_string()],
-            }],
-            vec![],
-            vec![],
-            "medium".to_string(),
-            "outstanding".to_string(), // INVALID
+    fn test_photos_boundary() {
+        let r0 = SessionResult::new(
+            "id".to_string(),
+            "e".to_string(),
+            "p".to_string(),
+            "b".to_string(),
+            "2026-07-30".to_string(),
             true,
-            vec![SessionPhoto {
-                stage: PhotoStage::FinalClean,
-                photo_ref: "/photos/session_008_final.jpg".to_string(),
-            }],
-            "Good session.".to_string(),
-            "Normal healing expected.".to_string(),
+            vec![],
+            vec![],
+            "good".to_string(),
+            "satisfied".to_string(),
+            "Note.".to_string(),
+            "Healing.".to_string(),
             false,
-            "Standard aftercare.".to_string(),
+            "".to_string(),
+            0,
         );
-        assert!(result.is_err());
-        match result.unwrap_err() {
-            SessionResultError::InvalidLineQuality(_) => (),
-            e => panic!("Expected InvalidLineQuality, got {:?}", e),
-        }
+        assert!(r0.is_ok());
+
+        let r100 = SessionResult::new(
+            "id".to_string(),
+            "e".to_string(),
+            "p".to_string(),
+            "b".to_string(),
+            "2026-07-30".to_string(),
+            true,
+            vec![],
+            vec![],
+            "good".to_string(),
+            "satisfied".to_string(),
+            "Note.".to_string(),
+            "Healing.".to_string(),
+            false,
+            "".to_string(),
+            100,
+        );
+        assert!(r100.is_ok());
+        assert_eq!(r100.unwrap().photos_of_final(), 100);
     }
 
     #[test]
-    fn test_missing_final_clean_photo() {
+    fn test_invalid_booking_id_empty() {
         let result = SessionResult::new(
-            "result_009".to_string(),
-            "session_exec_009".to_string(),
-            "booking_009".to_string(),
-            "2026-07-30T14:00:00Z".to_string(),
-            120,
-            vec![NeedleSpec {
-                session_number: 1,
-                purpose: "outline".to_string(),
-                sizes: vec!["5RL".to_string()],
-            }],
-            vec![],
-            vec![],
-            "medium".to_string(),
-            "good".to_string(),
+            "result_001".to_string(),
+            "exec_001".to_string(),
+            "plan_001".to_string(),
+            "".to_string(),
+            "2026-07-30".to_string(),
             true,
-            vec![
-                SessionPhoto {
-                    stage: PhotoStage::Progress,
-                    photo_ref: "/photos/session_009_progress.jpg".to_string(),
-                },
-                SessionPhoto {
-                    stage: PhotoStage::FinalWet,
-                    photo_ref: "/photos/session_009_wet.jpg".to_string(),
-                },
-                // Missing FinalClean
-            ],
-            "Good session.".to_string(),
-            "Normal healing expected.".to_string(),
+            vec![],
+            vec![],
+            "good".to_string(),
+            "satisfied".to_string(),
+            "Good result.".to_string(),
+            "Good healing expected.".to_string(),
             false,
-            "Standard aftercare.".to_string(),
+            "".to_string(),
+            3,
         );
         assert!(result.is_err());
         match result.unwrap_err() {
-            SessionResultError::MissingRequiredPhotoStage(_) => (),
-            e => panic!("Expected MissingRequiredPhotoStage, got {:?}", e),
+            SessionResultError::InvalidBookingId(_) => (),
+            e => panic!("Expected InvalidBookingId, got {:?}", e),
         }
     }
 
     #[test]
     fn test_empty_artist_notes() {
         let result = SessionResult::new(
-            "result_010".to_string(),
-            "session_exec_010".to_string(),
-            "booking_010".to_string(),
-            "2026-07-30T14:00:00Z".to_string(),
-            120,
-            vec![NeedleSpec {
-                session_number: 1,
-                purpose: "outline".to_string(),
-                sizes: vec!["5RL".to_string()],
-            }],
-            vec![],
-            vec![],
-            "medium".to_string(),
-            "good".to_string(),
+            "result_001".to_string(),
+            "exec_001".to_string(),
+            "plan_001".to_string(),
+            "booking_001".to_string(),
+            "2026-07-30".to_string(),
             true,
-            vec![SessionPhoto {
-                stage: PhotoStage::FinalClean,
-                photo_ref: "/photos/session_010_final.jpg".to_string(),
-            }],
-            "".to_string(), // INVALID
-            "Normal healing expected.".to_string(),
-            false,
-            "Standard aftercare.".to_string(),
-        );
-        assert!(result.is_err());
-    }
-
-    #[test]
-    fn test_no_needle_specs_used() {
-        let result = SessionResult::new(
-            "result_011".to_string(),
-            "session_exec_011".to_string(),
-            "booking_011".to_string(),
-            "2026-07-30T14:00:00Z".to_string(),
-            120,
-            vec![], // INVALID: empty
             vec![],
             vec![],
-            "medium".to_string(),
             "good".to_string(),
-            true,
-            vec![SessionPhoto {
-                stage: PhotoStage::FinalClean,
-                photo_ref: "/photos/session_011_final.jpg".to_string(),
-            }],
-            "Good session.".to_string(),
-            "Normal healing expected.".to_string(),
+            "satisfied".to_string(),
+            "".to_string(),
+            "Good healing expected.".to_string(),
             false,
-            "Standard aftercare.".to_string(),
+            "".to_string(),
+            3,
         );
         assert!(result.is_err());
         match result.unwrap_err() {
-            SessionResultError::NoNeedleSpecsUsed => (),
-            e => panic!("Expected NoNeedleSpecsUsed, got {:?}", e),
+            SessionResultError::EmptyArtistNotes(_) => (),
+            e => panic!("Expected EmptyArtistNotes, got {:?}", e),
         }
     }
 
     #[test]
-    fn test_was_execution_clean() {
-        let clean = create_simple_result().unwrap();
-        assert!(clean.was_execution_clean());
-    }
-
-    #[test]
-    fn test_was_execution_not_clean_with_deviations() {
+    fn test_empty_healing_prediction() {
         let result = SessionResult::new(
-            "result_012".to_string(),
-            "session_exec_012".to_string(),
-            "booking_012".to_string(),
-            "2026-07-30T14:00:00Z".to_string(),
-            120,
-            vec![NeedleSpec {
-                session_number: 1,
-                purpose: "outline".to_string(),
-                sizes: vec!["5RL".to_string()],
-            }],
-            vec![Deviation {
-                what: "Switched needle".to_string(),
-                why: "Customer feedback".to_string(),
-                impact: "Minor".to_string(),
-            }],
-            vec![], // No complications
-            "medium".to_string(),
-            "good".to_string(),
+            "result_001".to_string(),
+            "exec_001".to_string(),
+            "plan_001".to_string(),
+            "booking_001".to_string(),
+            "2026-07-30".to_string(),
             true,
-            vec![SessionPhoto {
-                stage: PhotoStage::FinalClean,
-                photo_ref: "/photos/session_012_final.jpg".to_string(),
-            }],
-            "Good session.".to_string(),
-            "Normal healing expected.".to_string(),
-            false,
-            "Standard aftercare.".to_string(),
-        );
-        assert!(result.is_ok());
-        let sr = result.unwrap();
-        assert!(!sr.was_execution_clean());
-    }
-
-    #[test]
-    fn test_severity_assessment() {
-        let result = SessionResult::new(
-            "result_013".to_string(),
-            "session_exec_013".to_string(),
-            "booking_013".to_string(),
-            "2026-07-30T14:00:00Z".to_string(),
-            120,
-            vec![NeedleSpec {
-                session_number: 1,
-                purpose: "outline".to_string(),
-                sizes: vec!["5RL".to_string()],
-            }],
             vec![],
-            vec![
-                Complication {
-                    complication_type: ComplicationType::Swelling,
-                    severity: Severity::Mild,
-                    description: "Mild swelling".to_string(),
-                    managed_how: "Ice".to_string(),
-                    impact_on_outcome: Impact::None,
-                },
-                Complication {
-                    complication_type: ComplicationType::Pain,
-                    severity: Severity::Moderate,
-                    description: "Moderate pain".to_string(),
-                    managed_how: "Breaks and numbing".to_string(),
-                    impact_on_outcome: Impact::None,
-                },
-            ],
-            "medium".to_string(),
+            vec![],
             "good".to_string(),
-            true,
-            vec![SessionPhoto {
-                stage: PhotoStage::FinalClean,
-                photo_ref: "/photos/session_013_final.jpg".to_string(),
-            }],
-            "Good session.".to_string(),
-            "Normal healing expected.".to_string(),
+            "satisfied".to_string(),
+            "Good result.".to_string(),
+            "".to_string(),
             false,
-            "Standard aftercare.".to_string(),
+            "".to_string(),
+            3,
         );
-        assert!(result.is_ok());
-        let sr = result.unwrap();
-        assert_eq!(sr.severity_assessment(), Some(Severity::Moderate));
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            SessionResultError::EmptyHealingPrediction(_) => (),
+            e => panic!("Expected EmptyHealingPrediction, got {:?}", e),
+        }
     }
 
     #[test]
-    fn test_get_photo() {
-        let result = create_simple_result().unwrap();
-        assert!(result.get_photo(PhotoStage::FinalClean).is_some());
-        assert!(result.get_photo(PhotoStage::Progress).is_none());
+    fn test_invalid_quality_descriptor() {
+        let result = SessionResult::new(
+            "result_001".to_string(),
+            "exec_001".to_string(),
+            "plan_001".to_string(),
+            "booking_001".to_string(),
+            "2026-07-30".to_string(),
+            true,
+            vec![],
+            vec![],
+            "stellar".to_string(),
+            "satisfied".to_string(),
+            "Good result.".to_string(),
+            "Good healing expected.".to_string(),
+            false,
+            "".to_string(),
+            3,
+        );
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            SessionResultError::InvalidQuality(_) => (),
+            e => panic!("Expected InvalidQuality, got {:?}", e),
+        }
     }
 
     #[test]
-    fn test_immutability() {
-        let sr = create_simple_result().unwrap();
-        let booking_id = sr.booking_id().to_string();
-        let booking_id2 = sr.booking_id().to_string();
-        assert_eq!(booking_id, booking_id2);
+    fn test_invalid_satisfaction_descriptor() {
+        let result = SessionResult::new(
+            "result_001".to_string(),
+            "exec_001".to_string(),
+            "plan_001".to_string(),
+            "booking_001".to_string(),
+            "2026-07-30".to_string(),
+            true,
+            vec![],
+            vec![],
+            "good".to_string(),
+            "pretty_good".to_string(),
+            "Good result.".to_string(),
+            "Good healing expected.".to_string(),
+            false,
+            "".to_string(),
+            3,
+        );
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            SessionResultError::InvalidSatisfaction(_) => (),
+            e => panic!("Expected InvalidSatisfaction, got {:?}", e),
+        }
     }
 
     #[test]
-    fn test_quality_levels() {
-        assert!(validate_ink_saturation("deep").is_ok());
-        assert!(validate_ink_saturation("medium").is_ok());
-        assert!(validate_ink_saturation("light").is_ok());
-        assert!(validate_ink_saturation("Deep").is_ok()); // Case-insensitive
-        assert!(validate_ink_saturation("invalid").is_err());
+    fn test_complex_multiple_deviations_and_complications() {
+        let devs = vec![
+            Deviation::new("Dev1".to_string(), "Why1".to_string(), "minor".to_string()).unwrap(),
+            Deviation::new("Dev2".to_string(), "Why2".to_string(), "moderate".to_string()).unwrap(),
+        ];
+        let comps = vec![
+            Complication::new(
+                ComplicationType::Bleeding,
+                Severity::Mild,
+                "Handled.".to_string(),
+                true,
+            )
+            .unwrap(),
+            Complication::new(
+                ComplicationType::Allergic,
+                Severity::Moderate,
+                "Treated.".to_string(),
+                true,
+            )
+            .unwrap(),
+        ];
 
-        assert!(validate_line_quality("excellent").is_ok());
-        assert!(validate_line_quality("good").is_ok());
-        assert!(validate_line_quality("acceptable").is_ok());
-        assert!(validate_line_quality("poor").is_ok());
-        assert!(validate_line_quality("Good").is_ok()); // Case-insensitive
-        assert!(validate_line_quality("terrible").is_err());
+        let r = SessionResult::new(
+            "id".to_string(),
+            "e".to_string(),
+            "p".to_string(),
+            "b".to_string(),
+            "2026-07-30".to_string(),
+            false,
+            devs,
+            comps,
+            "fair".to_string(),
+            "neutral".to_string(),
+            "Complex.".to_string(),
+            "Monitor.".to_string(),
+            false,
+            "".to_string(),
+            3,
+        );
+        assert!(r.is_ok());
+        let result = r.unwrap();
+        assert_eq!(result.deviations_recorded().len(), 2);
+        assert_eq!(result.complications_recorded().len(), 2);
+    }
+
+    #[test]
+    fn test_date_validation_boundary_current() {
+        // 2026-07-31 is the current day (hardcoded created_at), so it should be rejected
+        let r = SessionResult::new(
+            "id".to_string(),
+            "e".to_string(),
+            "p".to_string(),
+            "b".to_string(),
+            "2026-07-31".to_string(),
+            true,
+            vec![],
+            vec![],
+            "good".to_string(),
+            "satisfied".to_string(),
+            "Note.".to_string(),
+            "Healing.".to_string(),
+            false,
+            "".to_string(),
+            1,
+        );
+        assert!(r.is_err());
+        match r.unwrap_err() {
+            SessionResultError::InvalidSessionDate(_) => (),
+            e => panic!("Expected InvalidSessionDate, got {:?}", e),
+        }
+    }
+
+    #[test]
+    fn test_future_date_rejected() {
+        // 2026-08-01 is in the future, so it should be rejected
+        let r = SessionResult::new(
+            "id".to_string(),
+            "e".to_string(),
+            "p".to_string(),
+            "b".to_string(),
+            "2026-08-01".to_string(),
+            true,
+            vec![],
+            vec![],
+            "good".to_string(),
+            "satisfied".to_string(),
+            "Note.".to_string(),
+            "Healing.".to_string(),
+            false,
+            "".to_string(),
+            1,
+        );
+        assert!(r.is_err());
+        match r.unwrap_err() {
+            SessionResultError::InvalidSessionDate(_) => (),
+            e => panic!("Expected InvalidSessionDate, got {:?}", e),
+        }
+    }
+
+    #[test]
+    fn test_invalid_calendar_date_february_30() {
+        // February doesn't have 30 days (2026 is not a leap year)
+        let r = SessionResult::new(
+            "id".to_string(),
+            "e".to_string(),
+            "p".to_string(),
+            "b".to_string(),
+            "2026-02-30".to_string(),
+            true,
+            vec![],
+            vec![],
+            "good".to_string(),
+            "satisfied".to_string(),
+            "Note.".to_string(),
+            "Healing.".to_string(),
+            false,
+            "".to_string(),
+            1,
+        );
+        assert!(r.is_err());
+        match r.unwrap_err() {
+            SessionResultError::InvalidSessionDate(_) => (),
+            e => panic!("Expected InvalidSessionDate, got {:?}", e),
+        }
+    }
+
+    #[test]
+    fn test_valid_leap_year_february() {
+        // 2024 is a leap year, Feb 29 should be valid
+        let r = SessionResult::new(
+            "id".to_string(),
+            "e".to_string(),
+            "p".to_string(),
+            "b".to_string(),
+            "2024-02-29".to_string(),
+            true,
+            vec![],
+            vec![],
+            "good".to_string(),
+            "satisfied".to_string(),
+            "Note.".to_string(),
+            "Healing.".to_string(),
+            false,
+            "".to_string(),
+            1,
+        );
+        assert!(r.is_ok());
+    }
+
+    #[test]
+    fn test_invalid_non_leap_year_february_29() {
+        // 2026 is not a leap year, Feb 29 should be invalid
+        let r = SessionResult::new(
+            "id".to_string(),
+            "e".to_string(),
+            "p".to_string(),
+            "b".to_string(),
+            "2026-02-29".to_string(),
+            true,
+            vec![],
+            vec![],
+            "good".to_string(),
+            "satisfied".to_string(),
+            "Note.".to_string(),
+            "Healing.".to_string(),
+            false,
+            "".to_string(),
+            1,
+        );
+        assert!(r.is_err());
+        match r.unwrap_err() {
+            SessionResultError::InvalidSessionDate(_) => (),
+            e => panic!("Expected InvalidSessionDate, got {:?}", e),
+        }
+    }
+
+    #[test]
+    fn test_invalid_april_31() {
+        // April only has 30 days
+        let r = SessionResult::new(
+            "id".to_string(),
+            "e".to_string(),
+            "p".to_string(),
+            "b".to_string(),
+            "2026-04-31".to_string(),
+            true,
+            vec![],
+            vec![],
+            "good".to_string(),
+            "satisfied".to_string(),
+            "Note.".to_string(),
+            "Healing.".to_string(),
+            false,
+            "".to_string(),
+            1,
+        );
+        assert!(r.is_err());
+        match r.unwrap_err() {
+            SessionResultError::InvalidSessionDate(_) => (),
+            e => panic!("Expected InvalidSessionDate, got {:?}", e),
+        }
+    }
+
+    #[test]
+    fn test_complication_empty_management() {
+        let c = Complication::new(
+            ComplicationType::Bleeding,
+            Severity::Mild,
+            "".to_string(),
+            true,
+        );
+        assert!(c.is_err());
+    }
+
+    #[test]
+    fn test_deviation_invalid_impact() {
+        let d = Deviation::new(
+            "Change".to_string(),
+            "Reason".to_string(),
+            "catastrophic".to_string(),
+        );
+        assert!(d.is_err());
+    }
+
+    #[test]
+    fn test_touch_up_needed_without_reason() {
+        let result = SessionResult::new(
+            "result_001".to_string(),
+            "exec_001".to_string(),
+            "plan_001".to_string(),
+            "booking_001".to_string(),
+            "2026-07-30".to_string(),
+            true,
+            vec![],
+            vec![],
+            "good".to_string(),
+            "satisfied".to_string(),
+            "Good result.".to_string(),
+            "Good healing expected.".to_string(),
+            true,
+            "".to_string(),
+            3,
+        );
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            SessionResultError::TouchUpNeededButNoReason(_) => (),
+            e => panic!("Expected TouchUpNeededButNoReason, got {:?}", e),
+        }
     }
 }
