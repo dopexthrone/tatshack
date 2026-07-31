@@ -15,6 +15,7 @@ pub mod design_agreement;
 pub mod session_arrival_logic;
 pub mod session_execution;
 pub mod aftercare_brief;
+pub mod healing_profile;
 
 pub use artist_search_criteria::ArtistSearchCriteria;
 pub use problem_space::ProblemSpace;
@@ -33,3 +34,4 @@ pub use design_agreement::{DesignAgreement, DesignAgreementError};
 pub use session_arrival_logic::{SessionArrivalLogic, SessionArrivalLogicError, ArrivalStatus};
 pub use session_execution::{SessionExecution, SessionExecutionError, InkSaturation, LineQuality, CustomerTolerance};
 pub use aftercare_brief::{AftercareBrief, AftercareBriefError, DeliveryMethod};
+pub use healing_profile::{HealingProfile, HealingProfileError, HealingObservation, HealingStage};
