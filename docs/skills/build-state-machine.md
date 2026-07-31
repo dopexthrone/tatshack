@@ -368,6 +368,53 @@ Before marking state machine complete:
 
 ---
 
+## Worked Example: DepositLifecycle Implementation
+
+This is a reference implementation you should study before building your state machine.
+
+**File:** `crates/booking/src/deposit_lifecycle.rs`
+
+**State Diagram:**
+
+```
+            ┌─────────────────────────────────┐
+            │      DepositState::Active       │
+            │  (Customer owes deposit money)  │
+            └────────┬────────────────────────┘
+                     │
+        ┌────────────┼────────────┐
+        │            │            │
+        ↓            ↓            ↓
+    [Paid]      [Refund]    [No-show]
+        │            │            │
+        ↓            ↓            ↓
+    ┌─────────────────────────────────┐  ┌─────────────────┐  ┌──────────────────┐
+    │  DepositState::Held             │  │ DepositState::  │  │  DepositState::  │
+    │  (Money held until session)     │  │ Refunded        │  │ Forfeited        │
+    └────────┬────────────────────────┘  │ (Terminal)      │  │ (Terminal)       │
+             │                           └─────────────────┘  └──────────────────┘
+        ┌────┴────────────────┬─────────────────┐
+        │                     │                 │
+        ↓                     ↓                 ↓
+    [Session]          [Rollover]          [Refund]
+        │                     │                 │
+        ↓                     ↓                 ↓
+    ┌──────────────┐  ┌──────────────────┐  ┌─────────────┐
+    │ DepositState │  │ DepositState::   │  │ DepositState│
+    │ ::Applied    │  │ RolledOver       │  │::Refunded   │
+    │ (Terminal)   │  │ (→Held, loop)    │  │ (Terminal)  │
+    └──────────────┘  └──────────────────┘  └─────────────┘
+```
+
+**Key Patterns:**
+
+1. **Terminal states** (no outgoing transitions): Applied, Refunded, Forfeited
+2. **Loop back** (RolledOver → Held): Enables multi-session pieces
+3. **Reason required**: Every transition records why and who triggered it
+4. **Audit trail**: Immutable state_history for compliance and debugging
+
+---
+
 ## Example: DepositLifecycle State Diagram
 
 ```

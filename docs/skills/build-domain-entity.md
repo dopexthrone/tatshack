@@ -51,7 +51,7 @@ Only include fields the domain demands. Ask for each:
 
 If answer is "maybe" or "for future use," omit it. Progressive complexity.
 
-**Example: ProblemSpace**
+**Example: ProblemSpace (Simple Input Entity)**
 
 ```
 ✓ aesthetic_intent (required: yes, must be specific enough to design)
@@ -62,6 +62,27 @@ If answer is "maybe" or "for future use," omit it. Progressive complexity.
 ✗ potential_designs (omit: that's DesignSpace's job)
 ✗ estimated_cost (omit: that's ExecutionPlan's job)
 ✗ artist_preference (omit: that's discovery/booking's job)
+```
+
+**Example: ConstraintGraph (Complex Analysis Entity)**
+
+ConstraintGraph is different—it owns analysis output, not just input fields.
+
+```
+✓ feasibility (required: yes, is design possible at all?)
+✓ constraints (required: yes, what limits exist?)
+  ├─ Each has: category, statement, severity (hard/soft), reason
+  └─ Derived from: anatomy, placement, healing physics, economics
+✓ conflicts (required: yes, do constraints contradict each other?)
+  ├─ Each has: which constraints conflict, resolution options
+  └─ Used in: user guidance ("increase budget OR extend timeline")
+✓ derived_from (required: yes, audit trail to ProblemSpace)
+✗ recommended_design (omit: that's DesignSpace's job)
+✗ cost_estimate (omit: that's ExecutionPlan's job)
+✗ artist_availability (omit: that's discovery crate's job)
+
+Note: ConstraintGraph doesn't generate designs—it only analyzes feasibility.
+Generation happens in DesignSpace (next stage).
 ```
 
 ### 3. Choose Data Types (Not Strings for Everything)
