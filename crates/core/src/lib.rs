@@ -12,6 +12,7 @@ pub mod consultation_schedule;
 pub mod consultation_execution;
 pub mod data_confirmation;
 pub mod design_agreement;
+pub mod session_arrival_logic;
 
 pub use artist_search_criteria::ArtistSearchCriteria;
 pub use problem_space::ProblemSpace;
@@ -27,3 +28,4 @@ pub use consultation_schedule::{ConsultationSchedule, ConsultationScheduleError,
 pub use consultation_execution::{ConsultationExecution, ConsultationExecutionError};
 pub use data_confirmation::{DataConfirmation, DataConfirmationError};
 pub use design_agreement::{DesignAgreement, DesignAgreementError};
+pub use session_arrival_logic::{SessionArrivalLogic, SessionArrivalLogicError, ArrivalStatus};
