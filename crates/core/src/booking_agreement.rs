@@ -112,9 +112,6 @@ pub enum BookingAgreementError {
     /// Terms contradict each other (e.g., cancellation window after refund).
     TermsContradiction(String),
 
-    /// Trying to mutate a locked BookingAgreement.
-    AlreadyLocked(String),
-
     /// Trying to lock an already-locked agreement.
     AlreadyLockedError,
 }
@@ -129,7 +126,6 @@ impl std::fmt::Display for BookingAgreementError {
             Self::InvalidArtistId(msg) => write!(f, "Invalid artist ID: {}", msg),
             Self::InvalidCancellationWindow(msg) => write!(f, "Invalid cancellation window: {}", msg),
             Self::TermsContradiction(msg) => write!(f, "Terms contradiction: {}", msg),
-            Self::AlreadyLocked(msg) => write!(f, "Cannot mutate locked BookingAgreement: {}", msg),
             Self::AlreadyLockedError => write!(f, "This BookingAgreement is already locked"),
         }
     }
@@ -299,10 +295,48 @@ fn validate_consultation_date(date_str: &str) -> Result<(), BookingAgreementErro
         ));
     }
 
-    // In production, verify it's actually a future date
-    // For now, just check basic format
+    // Verify the date is strictly in the future
+    validate_future_date(date_str)?;
 
     Ok(())
+}
+
+/// Validate that a consultation date is strictly in the future.
+/// Extracts the datetime portion (before timezone) and compares lexicographically.
+fn validate_future_date(consultation_date: &str) -> Result<(), BookingAgreementError> {
+    let current = current_timestamp();
+
+    // Extract datetime part (everything before 'Z', '+', or '-')
+    // ISO 8601: "2026-08-15T14:30:00Z" or "2026-08-15T14:30:00+05:00"
+    let consultation_datetime = extract_datetime_part(consultation_date);
+    let current_datetime = extract_datetime_part(&current);
+
+    // ISO 8601 format (YYYY-MM-DDTHH:MM:SS) is lexicographically sortable
+    // The consultation date must be strictly greater than the current time
+    if consultation_datetime <= current_datetime {
+        return Err(BookingAgreementError::InvalidConsultationDate(
+            format!("Consultation date must be strictly in the future (current: {})", current),
+        ));
+    }
+
+    Ok(())
+}
+
+/// Extract the datetime portion from an ISO 8601 timestamp (removes timezone).
+/// ISO 8601 format: YYYY-MM-DDTHH:MM:SS[timezone]
+/// The timezone comes after the seconds and starts with Z, +, or - (after the T).
+fn extract_datetime_part(timestamp: &str) -> String {
+    // Find 'T' to locate the time portion
+    if let Some(t_pos) = timestamp.find('T') {
+        // Search for timezone indicators (Z, +, -) starting after the 'T'
+        let after_t = &timestamp[t_pos..];
+        if let Some(tz_pos) = after_t.find(|c| c == 'Z' || c == '+' || c == '-') {
+            // Return everything up to the timezone indicator
+            return timestamp[..t_pos + tz_pos].to_string();
+        }
+    }
+    // If no timezone found, return the whole string
+    timestamp.to_string()
 }
 
 /// Validate booking terms have valid individual values.
@@ -372,7 +406,7 @@ fn validate_terms_consistency(terms: &BookingTerms) -> Result<(), BookingAgreeme
 /// Helper: Get current timestamp in ISO 8601 format.
 fn current_timestamp() -> String {
     // Placeholder; production should use chrono::Utc::now().to_rfc3339()
-    format!("2026-07-30T{}Z", "12:00:00")
+    "2026-07-31T12:00:00Z".to_string()
 }
 
 #[cfg(test)]
@@ -772,6 +806,90 @@ mod tests {
         .unwrap();
 
         assert!(ba.terms().rebook_new_deposit_required);
+    }
+
+    #[test]
+    fn test_past_consultation_date_rejected() {
+        let terms = BookingTerms {
+            deposit_amount_cents: 50000,
+            cancellation_forfeit_within_days: 14,
+            refund_after_days: true,
+            no_show_consequence: "Deposit forfeited".to_string(),
+            rebook_new_deposit_required: false,
+        };
+
+        // Current timestamp is 2026-07-31T12:00:00Z, so this date is in the past
+        let result = BookingAgreement::new(
+            "booking_past".to_string(),
+            "customer_001".to_string(),
+            "artist_001".to_string(),
+            "2026-07-31T11:00:00Z".to_string(), // Before current time
+            ConsultationFormat::InPerson,
+            60,
+            terms,
+        );
+
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            BookingAgreementError::InvalidConsultationDate(msg) => {
+                assert!(msg.contains("strictly in the future"));
+            }
+            e => panic!("Expected InvalidConsultationDate, got {:?}", e),
+        }
+    }
+
+    #[test]
+    fn test_present_consultation_date_rejected() {
+        let terms = BookingTerms {
+            deposit_amount_cents: 50000,
+            cancellation_forfeit_within_days: 14,
+            refund_after_days: true,
+            no_show_consequence: "Deposit forfeited".to_string(),
+            rebook_new_deposit_required: false,
+        };
+
+        // Exactly at current time should be rejected
+        let result = BookingAgreement::new(
+            "booking_present".to_string(),
+            "customer_001".to_string(),
+            "artist_001".to_string(),
+            "2026-07-31T12:00:00Z".to_string(), // Current timestamp
+            ConsultationFormat::InPerson,
+            60,
+            terms,
+        );
+
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            BookingAgreementError::InvalidConsultationDate(msg) => {
+                assert!(msg.contains("strictly in the future"));
+            }
+            e => panic!("Expected InvalidConsultationDate, got {:?}", e),
+        }
+    }
+
+    #[test]
+    fn test_future_consultation_date_accepted() {
+        let terms = BookingTerms {
+            deposit_amount_cents: 50000,
+            cancellation_forfeit_within_days: 14,
+            refund_after_days: true,
+            no_show_consequence: "Deposit forfeited".to_string(),
+            rebook_new_deposit_required: false,
+        };
+
+        // This is after current time (2026-07-31T12:00:00Z)
+        let result = BookingAgreement::new(
+            "booking_future".to_string(),
+            "customer_001".to_string(),
+            "artist_001".to_string(),
+            "2026-07-31T13:00:00Z".to_string(), // After current time
+            ConsultationFormat::InPerson,
+            60,
+            terms,
+        );
+
+        assert!(result.is_ok());
     }
 
     #[test]
