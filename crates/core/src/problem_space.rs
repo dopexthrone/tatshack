@@ -298,27 +298,33 @@ fn validate_no_contradictions(
     // Photorealistic + large + low budget = contradiction
     if style == "photorealistic" && size == "large" && budget_dollars < 500.0 {
         return Err(ValidationError::Contradiction(
-            "Photorealistic + large size requires budget > $500. Current: ${:.2}. \
-             Options: (1) reduce size, (2) simplify style, (3) increase budget."
-                .to_string(),
+            format!(
+                "Photorealistic + large size requires budget > $500. Current: ${:.2}. \
+                 Options: (1) reduce size, (2) simplify style, (3) increase budget.",
+                budget_dollars
+            ),
         ));
     }
 
     // High-detail styles + very tight timeline = contradiction
     if (style == "photorealistic" || style == "realism") && available_weeks < 4 {
         return Err(ValidationError::Contradiction(
-            "Photorealistic/realism styles need multi-session healing time (4+ weeks). \
-             Options: (1) extend timeline, (2) choose a simpler style."
-                .to_string(),
+            format!(
+                "Photorealistic/realism styles need multi-session healing time (4+ weeks). \
+                 Your timeline: {} weeks. Options: (1) extend timeline, (2) choose a simpler style.",
+                available_weeks
+            ),
         ));
     }
 
     // Ankle + photorealistic + small budget = contradiction
     if placement.contains("ankle") && style == "photorealistic" && budget_dollars < 400.0 {
         return Err(ValidationError::Contradiction(
-            "Photorealistic on ankle is challenging and costly ($400+). \
-             Options: (1) choose different placement, (2) increase budget, (3) simplify style."
-                .to_string(),
+            format!(
+                "Photorealistic on ankle is challenging and costly ($400+ minimum). \
+                 Your budget: ${:.2}. Options: (1) choose different placement, (2) increase budget, (3) simplify style.",
+                budget_dollars
+            ),
         ));
     }
 
@@ -431,6 +437,58 @@ mod tests {
         match result.unwrap_err() {
             ValidationError::Contradiction(_) => (),
             e => panic!("Expected Contradiction, got {:?}", e),
+        }
+    }
+
+    #[test]
+    fn test_contradiction_photorealistic_tight_timeline() {
+        let result = ProblemSpace::new(
+            "customer_001".to_string(),
+            "Photorealistic portrait".to_string(),
+            vec![],
+            "chest".to_string(),
+            "fair".to_string(),
+            80000, // $800 - budget is fine
+            2,     // 2 weeks - too tight for photorealistic
+            "none".to_string(),
+            "".to_string(),
+            "photorealistic".to_string(),
+            "medium".to_string(),
+        );
+
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            ValidationError::Contradiction(msg) => {
+                assert!(msg.contains("4+ weeks"));
+                assert!(msg.contains("2 weeks"));
+            }
+            e => panic!("Expected Contradiction with timeline info, got {:?}", e),
+        }
+    }
+
+    #[test]
+    fn test_contradiction_ankle_photorealistic_low_budget() {
+        let result = ProblemSpace::new(
+            "customer_001".to_string(),
+            "Photorealistic face on ankle".to_string(),
+            vec![],
+            "ankle".to_string(),
+            "fair".to_string(),
+            25000, // $250 - too low for photorealistic on ankle
+            8,
+            "none".to_string(),
+            "".to_string(),
+            "photorealistic".to_string(),
+            "medium".to_string(),
+        );
+
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            ValidationError::Contradiction(msg) => {
+                assert!(msg.contains("ankle"));
+                assert!(msg.contains("$250"));
+            }
+            e => panic!("Expected Contradiction with ankle/budget info, got {:?}", e),
         }
     }
 }
