@@ -2,34 +2,86 @@
 
 TatShack is a compiler that transforms customer intent into a complete tattoo session and outcome.
 
-## The Pipeline
+## The Complete Journey
+
+This is a reusable library for any tattoo software. The journey spans discovery, booking, consultation, design, execution, and repeat cycles.
 
 ```
-Customer Idea
+STUDIO DISCOVERY PHASE
+Customer Need
     ↓
-Consultation (structured intent capture)
+ArtistSearchCriteria (what is the customer looking for?)
     ↓
-ProblemSpace (what does the customer want, under what conditions?)
+ArtistProfiles (matching artists/studios)
     ↓
+ArtistRanking (ranked by fit)
+    ↓
+BookingInquiry (customer contacts artist)
+
+BOOKING & PRE-CONSULTATION PHASE
+BookingAgreement (artist confirmed, deposit agreed)
+    ↓
+ConsultationSchedule (date, time, format: phone or in-person)
+    ↓
+DepositLifecycle (holds money, tracks state: active/held/applied/rolled-over)
+    ↓
+PreConsultationData (artist reviews references, prepares baseline)
+
+CONSULTATION PHASE (Phone or In-Person)
+ConsultationExecution (meet, greet, data gathering, back-and-forth)
+    ↓
+DataConfirmation (verify customer context accuracy)
+    ↓
+DesignAgreement (agreement on size, placement, composition, color)
+    ↓
+ProblemSpace (structured, validated customer intent)
+
+DESIGN PIPELINE
 ConstraintGraph (what's feasible given anatomy, economics, time?)
     ↓
 DesignSpace (all valid design options that satisfy constraints)
     ↓
 ApprovedDesign (customer selects one)
+
+EXECUTION PLANNING
+ExecutionPlan (exact needle, voltage, sequence, timing, session breakdown)
+
+SESSION PHASE
+SessionArrivalLogic (on-time, late, early, no-show → actions & deposit rules)
     ↓
-ExecutionPlan (exact needle, voltage, stroke sequence, timing)
-    ↓
-Session (artist performs tattoo; deviations recorded)
+SessionExecution (artist performs tattoo; stencil → linework → shading/color)
     ↓
 SessionResult (what actually happened vs. plan)
     ↓
-HealingProfile (tracking over 3-6 weeks post-session)
+AftercareBrief (instructions provided to customer)
     ↓
-HealingOutcome (final result: retention, saturation, complications)
+BookingResolution (close booking or schedule follow-up)
+
+POST-SESSION AUTOMATIONS
+CheckoutReceipt (customer gets receipt, aftercare sent)
     ↓
-Review (customer feedback, satisfaction, impact)
+24hCheckup (automated: advice, reassurance, problem detection)
     ↓
-KnowledgeBase (patterns extracted for future recommendations)
+7dCheckup (automated: healing stage confirmation, scabbing expected?)
+    ↓
+1moCheckup (automated: final assessment, touch-up offer, marketing)
+    ↓
+ReviewRequest (collect feedback at each checkpoint)
+
+HEALING TRACKING
+HealingProfile (customer reports healing progression over weeks)
+    ↓
+HealingOutcome (final healed state assessment)
+
+REVIEW & KNOWLEDGE
+Review (customer satisfaction, feedback, recommendations)
+    ↓
+KnowledgeBase (patterns extracted: what works, what fails, success rates)
+
+REPEAT CYCLE
+RepeatBookingLogic (follow-up session or future tattoo)
+    ↓
+[Deposit rollover? New deposit? Timeline? Loop back to BOOKING or CONSULTATION]
 ```
 
 ## Design Principles
