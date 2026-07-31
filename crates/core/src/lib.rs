@@ -16,6 +16,7 @@ pub mod session_arrival_logic;
 pub mod session_execution;
 pub mod aftercare_brief;
 pub mod healing_profile;
+pub mod healing_outcome;
 
 pub use artist_search_criteria::ArtistSearchCriteria;
 pub use problem_space::ProblemSpace;
@@ -35,3 +36,4 @@ pub use session_arrival_logic::{SessionArrivalLogic, SessionArrivalLogicError, A
 pub use session_execution::{SessionExecution, SessionExecutionError, InkSaturation, LineQuality, CustomerTolerance};
 pub use aftercare_brief::{AftercareBrief, AftercareBriefError, DeliveryMethod};
 pub use healing_profile::{HealingProfile, HealingProfileError, HealingObservation, HealingStage};
+pub use healing_outcome::{HealingOutcome, HealingOutcomeError, FinalResult};
