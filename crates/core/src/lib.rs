@@ -7,6 +7,7 @@ pub mod execution_plan;
 pub mod session_result;
 pub mod booking_agreement;
 pub mod pre_consultation_data;
+pub mod deposit_lifecycle;
 
 pub use artist_search_criteria::ArtistSearchCriteria;
 pub use problem_space::ProblemSpace;
@@ -17,3 +18,4 @@ pub use execution_plan::{ExecutionPlan, ExecutionPlanError, NeedleSpec as Execut
 pub use session_result::{SessionResult, SessionResultError, Deviation, Complication, ComplicationType, Severity as SessionSeverity, Impact, SessionPhoto, PhotoStage, NeedleSpec as ResultNeedleSpec};
 pub use booking_agreement::{BookingAgreement, BookingAgreementError, BookingTerms, ConsultationFormat};
 pub use pre_consultation_data::{PreConsultationData, PreConsultationDataError};
+pub use deposit_lifecycle::{DepositLifecycle, DepositLifecycleError, TransitionError, DepositStateTransition, DepositId, BookingId};
