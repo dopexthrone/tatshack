@@ -8,6 +8,7 @@ pub mod session_result;
 pub mod booking_agreement;
 pub mod pre_consultation_data;
 pub mod deposit_lifecycle;
+pub mod consultation_schedule;
 
 pub use artist_search_criteria::ArtistSearchCriteria;
 pub use problem_space::ProblemSpace;
@@ -19,3 +20,4 @@ pub use session_result::{SessionResult, SessionResultError, Deviation, Complicat
 pub use booking_agreement::{BookingAgreement, BookingAgreementError, BookingTerms, ConsultationFormat};
 pub use pre_consultation_data::{PreConsultationData, PreConsultationDataError};
 pub use deposit_lifecycle::{DepositLifecycle, DepositLifecycleError, TransitionError, DepositStateTransition, DepositId, BookingId};
+pub use consultation_schedule::{ConsultationSchedule, ConsultationScheduleError, ConfirmationStatus};
