@@ -1,0 +1,203 @@
+{
+  "id": "tatshack-domain-01-problemspace-constraints-boundary",
+  "version": 1,
+  "status": "draft",
+  "intent_raw": "Clarify the boundary between ProblemSpace and ConstraintGraph. Customer data (skin type, idea, placement, budget) feeds into one or both. The concern: too much mixture—what exactly owns what? Is ProblemSpace the input state, and Constraints the derived analysis? Or are they the same thing viewed differently?",
+  "intent_hash": "d8c2a9f1e4b6c3a5",
+
+  "facts": [
+    {
+      "statement": "TatShack treats a tattoo as a deterministic pipeline",
+      "source": "vision doc—Client Intent → ProblemSpace → ConstraintGraph → DesignSpace → ApprovedDesign → ExecutionPlan → Session → Healing",
+      "confidence": 1.0
+    },
+    {
+      "statement": "Customer provides raw input: intent, placement, skin type, budget, references, availability",
+      "source": "domain observation",
+      "confidence": 1.0
+    },
+    {
+      "statement": "Not all customer input is equally constraining. Budget is a hard limit; aesthetic preference is softer.",
+      "source": "tattooing domain knowledge",
+      "confidence": 0.9
+    },
+    {
+      "statement": "Skin type, placement, and anatomy are immutable facts that determine what's feasible",
+      "source": "tattooing domain knowledge",
+      "confidence": 0.95
+    }
+  ],
+
+  "claims": [
+    {
+      "claim": "ProblemSpace is the customer's intent + context. It answers: What does the customer want, where, on whom, under what conditions?",
+      "reasoning": "It's the input aggregate—what consultation captures and validates from the customer",
+      "confidence": 0.85
+    },
+    {
+      "claim": "ConstraintGraph is the feasibility analysis. It answers: Given this ProblemSpace, what are the physical, anatomical, and practical limits?",
+      "reasoning": "Constraints are derived from ProblemSpace + domain facts (anatomy, healing physics, economics)",
+      "confidence": 0.85
+    },
+    {
+      "claim": "The boundary: ProblemSpace owns desire and context. ConstraintGraph owns feasibility.",
+      "reasoning": "Desire is different from feasibility. Separating them lets each module have a single, clear concern.",
+      "confidence": 0.8
+    }
+  ],
+
+  "assumptions": [
+    {
+      "assumption": "Budget, timeline, and artist preference belong in ProblemSpace (customer's constraints on themselves), not ConstraintGraph (physical feasibility)",
+      "rationale": "Customer constraints are part of the problem statement; they shape what's asked for. Physical constraints are what determines if it's possible.",
+      "default": true,
+      "override_by": "alex"
+    },
+    {
+      "assumption": "Skin type, placement, anatomy belong in ProblemSpace as immutable facts, and are also reference points for ConstraintGraph derivation",
+      "rationale": "They're both input data AND inputs to constraint analysis",
+      "default": true,
+      "override_by": "alex"
+    },
+    {
+      "assumption": "Constraints are computed/derived from ProblemSpace, not discovered elsewhere",
+      "rationale": "Avoids external constraint discovery that breaks the pipeline metaphor",
+      "default": true,
+      "override_by": "alex"
+    }
+  ],
+
+  "unknowns": [
+    {
+      "unknown": "Does ConstraintGraph own derived recommendations (e.g., 'this needle is viable because X'), or just feasibility bounds (e.g., 'needle size range is 6-12RL')?",
+      "blocking": true
+    },
+    {
+      "unknown": "What's the scope of ConstraintGraph? Physical only? Also economic? Also aesthetic?",
+      "blocking": true
+    },
+    {
+      "unknown": "Should ConstraintGraph be a single entity or multiple constraint models (anatomical, economic, healing-based)?",
+      "blocking": false
+    }
+  ],
+
+  "constraints": [
+    {
+      "constraint": "ProblemSpace and ConstraintGraph must have zero data duplication. Every piece of data lives in exactly one place.",
+      "rationale": "Duplication creates inconsistency. If skin type is in both, which is the source of truth?",
+      "checkable": true,
+      "check": "Code review: grep ProblemSpace and ConstraintGraph for overlapping fields; automated lint rule on commit"
+    },
+    {
+      "constraint": "The boundary between ProblemSpace and ConstraintGraph must be expressible in one sentence per module.",
+      "rationale": "If the boundary is complicated, the design is wrong",
+      "checkable": true,
+      "check": "Documentation review: each module has a single-sentence purpose in architecture.md"
+    },
+    {
+      "constraint": "Data must flow in one direction: Customer Input → ProblemSpace → ConstraintGraph → DesignSpace. No backflow.",
+      "rationale": "One-way data flow makes the pipeline deterministic and testable",
+      "checkable": true,
+      "check": "Type system: ConstraintGraph is immutable given ProblemSpace; no reverse dependency"
+    },
+    {
+      "constraint": "Every constraint in ConstraintGraph must be traceable to a reason in the code.",
+      "rationale": "Explainability principle: every decision must answer 'why'",
+      "checkable": true,
+      "check": "Each constraint has a `reason` field; code review checks that reasons are non-empty"
+    }
+  ],
+
+  "negative_space": [
+    {
+      "deny": "Don't put computed/derived data in ProblemSpace. If it's calculated from other fields, it belongs in ConstraintGraph or later stages.",
+      "rationale": "Keeps ProblemSpace as a pure input model"
+    },
+    {
+      "deny": "Don't silently ignore customer constraints that don't fit neatly. Make them explicit in ProblemSpace.",
+      "rationale": "Explainability: if the customer said something, it must be represented"
+    },
+    {
+      "deny": "Don't let ConstraintGraph become a dumping ground for 'reasons why things are hard'. Capture only feasibility, not subjective difficulty.",
+      "rationale": "Constraints are binary/measurable; subjective difficulty belongs in design reasoning"
+    },
+    {
+      "deny": "Don't derive constraints from constraints. All constraints derive directly from ProblemSpace + immutable domain facts.",
+      "rationale": "Keeps the DAG acyclic and understandable"
+    }
+  ],
+
+  "actions": [
+    {
+      "action": "Write problem-space.md: Define ProblemSpace invariants. What makes something a valid ProblemSpace?",
+      "owner": "alex + claude-code",
+      "sequence": 1
+    },
+    {
+      "action": "Write constraint-engine.md: Define ConstraintGraph invariants. What constraints must always be computed?",
+      "owner": "alex + claude-code",
+      "sequence": 2
+    },
+    {
+      "action": "Write concrete examples: A real customer → ProblemSpace → ConstraintGraph. Show the data flowing through.",
+      "owner": "alex + claude-code",
+      "sequence": 3
+    },
+    {
+      "action": "Code: Implement ProblemSpace and ConstraintGraph with the boundary explicit in types.",
+      "owner": "alex + claude-code",
+      "sequence": 4
+    },
+    {
+      "action": "Test: Write unit tests that verify zero duplication and correct derivation.",
+      "owner": "alex + claude-code",
+      "sequence": 5
+    }
+  ],
+
+  "exit_criteria": [
+    {
+      "criterion": "ProblemSpace and ConstraintGraph have definitions in code with clear ownership boundaries",
+      "check": "grep finds both types defined in core/; no field appears in both"
+    },
+    {
+      "criterion": "architecture.md documents the boundary with concrete examples (customer data flow)",
+      "check": "File exists and contains ≥1 worked example showing ProblemSpace and ConstraintGraph separately"
+    },
+    {
+      "criterion": "problem-space.md and constraint-engine.md answer their respective questions",
+      "check": "Both files exist and are non-empty; at least 3 invariants per doc"
+    }
+  ],
+
+  "permits": {
+    "tools": ["Read", "Write", "Edit", "Bash"],
+    "self_mod": false,
+    "deny_commands": []
+  },
+
+  "budget": {
+    "max_iterations": 10,
+    "iterations_used": 0,
+    "wall_clock_h": 2
+  },
+
+  "economy": {
+    "model_plan": "haiku for docs/decisions, sonnet for code if needed",
+    "heavy_reads": [],
+    "fanout_cap": 1,
+    "posture": "narrow, single-thread through this decision before moving to docs"
+  },
+
+  "metrics": {
+    "checkable_fraction": 0.75
+  },
+
+  "residue_file": "",
+  "provenance": {
+    "compiled_by": "claude-code/compiling-intent v1.0.0",
+    "compiled_at": "2026-07-30",
+    "ledger_offset": 0
+  }
+}
