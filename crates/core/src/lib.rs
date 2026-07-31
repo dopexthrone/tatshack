@@ -11,6 +11,7 @@ pub mod deposit_lifecycle;
 pub mod consultation_schedule;
 pub mod consultation_execution;
 pub mod data_confirmation;
+pub mod design_agreement;
 
 pub use artist_search_criteria::ArtistSearchCriteria;
 pub use problem_space::ProblemSpace;
@@ -25,3 +26,4 @@ pub use deposit_lifecycle::{DepositLifecycle, DepositLifecycleError, TransitionE
 pub use consultation_schedule::{ConsultationSchedule, ConsultationScheduleError, ConfirmationStatus};
 pub use consultation_execution::{ConsultationExecution, ConsultationExecutionError};
 pub use data_confirmation::{DataConfirmation, DataConfirmationError};
+pub use design_agreement::{DesignAgreement, DesignAgreementError};
